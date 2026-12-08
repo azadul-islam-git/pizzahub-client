@@ -1,3 +1,9 @@
+import Banner from "@/components/Home/Banner";
+
 export default function Home() {
-  return <div>pizzahub</div>;
+  return (
+    <div>
+      <Banner />
+    </div>
+  );
 }
