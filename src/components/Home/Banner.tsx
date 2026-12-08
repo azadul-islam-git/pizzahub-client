@@ -1,3 +1,6 @@
+"use client";
+
+import { motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Truck, Award, Smile } from "lucide-react";
@@ -6,7 +9,12 @@ const Banner = () => {
   return (
     <section className="relative isolate min-h-180 overflow-hidden bg-[#4A1010] text-white lg:min-h-162.5">
       {/* Pizza background image */}
-      <div className="absolute inset-0 -z-20">
+      <motion.div
+        className="absolute inset-0 -z-20"
+        initial={{ opacity: 0, scale: 1.08 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 1.5, ease: "easeOut" }}
+      >
         <Image
           src="/images/hero.png"
           alt="Freshly baked pizza with melted cheese and delicious toppings"
@@ -15,7 +23,7 @@ const Banner = () => {
           sizes="(max-width: 768px) 100vw, 65vw"
           className="object-cover object-center lg:object-right"
         />
-      </div>
+      </motion.div>
 
       {/* Dark overlay for readable text */}
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#4A1010]/95 via-[#681717]/80 via-40% to-[#8B2515]/10" />
@@ -25,9 +33,33 @@ const Banner = () => {
 
       {/* Main content */}
       <div className="relative mx-auto flex min-h-180 max-w-[1600px] flex-col justify-center px-6 pb-28 pt-20 sm:px-10 lg:min-h-162.5 lg:px-12 lg:pb-24">
-        <div className="max-w-170">
+        <motion.div
+          className="max-w-170"
+          initial="hidden"
+          animate="visible"
+          variants={{
+            hidden: { opacity: 0 },
+            visible: {
+              opacity: 1,
+              transition: {
+                staggerChildren: 0.18,
+                delayChildren: 0.2,
+              },
+            },
+          }}
+        >
           {/* Eyebrow */}
-          <div className="mb-2 flex items-center gap-3">
+          <motion.div
+            className="mb-2 flex items-center gap-3"
+            variants={{
+              hidden: { opacity: 0, x: -30 },
+              visible: {
+                opacity: 1,
+                x: 0,
+                transition: { duration: 0.6 },
+              },
+            }}
+          >
             <span className="font-heading text-3xl font-medium italic text-[#F9A51A] sm:text-4xl">
               Hot & Fresh
             </span>
@@ -52,23 +84,53 @@ const Banner = () => {
                 strokeLinecap="round"
               />
             </svg>
-          </div>
+          </motion.div>
 
           {/* Heading */}
-          <h1 className="font-heading text-5xl leading-[1.04] font-bold tracking-tight text-[#FFF7ED] sm:text-6xl md:text-7xl lg:text-[84px]">
+          <motion.h1
+            className="font-heading text-5xl leading-[1.04] font-bold tracking-tight text-[#FFF7ED] sm:text-6xl md:text-7xl lg:text-[84px]"
+            variants={{
+              hidden: { opacity: 0, y: 35 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.75, ease: "easeOut" },
+              },
+            }}
+          >
             Pizza Delivered
             <br />
             <span className="text-[#F9A51A]">to Your Door</span>
-          </h1>
+          </motion.h1>
 
           {/* Description */}
-          <p className="mt-5 max-w-122.5 text-base leading-7 text-[#F5E4D8] sm:text-lg">
+          <motion.p
+            className="mt-5 max-w-122.5 text-base leading-7 text-[#F5E4D8] sm:text-lg"
+            variants={{
+              hidden: { opacity: 0, y: 20 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.6 },
+              },
+            }}
+          >
             Indulge in the perfect blend of cheese, sauce and fresh toppings.
             Order now and enjoy mouthwatering pizza at home!
-          </p>
+          </motion.p>
 
           {/* CTA */}
-          <div className="mt-7">
+          <motion.div
+            className="mt-7"
+            variants={{
+              hidden: { opacity: 0, y: 20 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.6 },
+              },
+            }}
+          >
             <Link
               href="/menu"
               className="group inline-flex h-14 items-center gap-4 rounded-full border border-[#FFAD25]/50 bg-[#F97316] px-8 text-base font-bold text-white shadow-[0_8px_30px_rgba(249,115,22,0.25)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#EA580C] hover:shadow-[0_12px_35px_rgba(249,115,22,0.4)]"
@@ -79,10 +141,20 @@ const Banner = () => {
                 className="transition-transform duration-300 group-hover:translate-x-1"
               />
             </Link>
-          </div>
+          </motion.div>
 
           {/* Feature highlights */}
-          <div className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-5 sm:gap-x-7">
+          <motion.div
+            className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-5 sm:gap-x-7"
+            variants={{
+              hidden: { opacity: 0, y: 25 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.7 },
+              },
+            }}
+          >
             <div className="flex items-center gap-3">
               <Truck size={38} className="shrink-0 text-[#F9A51A]" />
               <div>
@@ -112,8 +184,8 @@ const Banner = () => {
                 <p className="text-xs text-[#E8CFC0]">Our priority!</p>
               </div>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       </div>
 
       {/* Decorative cream wave */}

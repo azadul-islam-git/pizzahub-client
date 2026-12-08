@@ -46,4 +46,4 @@ There is no test suite. `next build` does not lint, so run lint and `tsc` separa
 - `src/app/` — App Router routes, root layout, global CSS.
 - `src/components/ui/` — shadcn-generated primitives (e.g. `button.tsx`); `src/components/shared/` holds app-level components such as the site logo, kept separate from generated `ui/`.
 - `@/*` maps to `src/*`; shadcn aliases are `@/components`, `@/lib`, and `@/hooks` (`src/hooks` does not exist yet).
-- Fonts: Fraunces (`--font-display`) and DM Sans (`--font-body`) are loaded in `src/app/layout.tsx`. `globals.css` does not map them to Tailwind font tokens yet (`--font-sans` is self-referential and `--font-mono` references an undefined Geist variable), so fix the `@theme` mapping before relying on `font-*` utilities.
+- Fonts: Fraunces (`--font-fraunces`) and DM Sans (`--font-dm-sans`) are loaded in `src/app/layout.tsx` and mapped in `globals.css` to `--font-heading` and `--font-sans`, so use `font-heading` for display type and `font-sans` for body copy.
