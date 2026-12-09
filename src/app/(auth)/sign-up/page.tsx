@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import {
   UserRound,
   Store,
@@ -16,14 +17,19 @@ import {
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+import { toast } from "sonner";
 
 type AccountRole = "customer" | "vendor";
 
 const SignUpPage = () => {
+  const router = useRouter();
+
   const [role, setRole] = useState<AccountRole>("customer");
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
-  const [errors, setErrors] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
   const passwordRules = [
     {
@@ -40,27 +46,82 @@ const SignUpPage = () => {
     },
   ];
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const formData = new FormData(e.currentTarget);
+
     const name = String(formData.get("name") || "").trim();
     const email = String(formData.get("email") || "").trim();
+    const image = String(formData.get("image") || "").trim();
 
-    const newErrors: string[] = [];
-
-    if (!name) newErrors.push("Please enter your full name.");
-    if (!email) newErrors.push("Please enter your email address.");
-
-    if (!passwordRules.every((rule) => rule.valid)) {
-      newErrors.push("Please meet all password requirements.");
+    if (!name) {
+      toast.error("Please enter your full name.");
+      return;
     }
 
-    setErrors(newErrors);
+    if (!email) {
+      toast.error("Please enter your email address.");
+      return;
+    }
 
-    if (newErrors.length > 0) return;
+    if (!passwordRules.every((rule) => rule.valid)) {
+      toast.error("Please meet all password requirements.");
+      return;
+    }
 
-    // Better Auth registration will be connected in the next step.
+    try {
+      setIsLoading(true);
+
+      const { error } = await authClient.signUp.email({
+        name,
+        email,
+        password,
+        image: image || undefined,
+        role,
+      });
+
+      if (error) {
+        toast.error(
+          error.message || "Unable to create your account. Please try again.",
+        );
+        return;
+      }
+
+      toast.success("Your account has been created successfully!");
+
+      setTimeout(() => {
+        router.replace("/");
+      }, 1000);
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleSignUp = async () => {
+    try {
+      setIsGoogleLoading(true);
+
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/",
+        additionalData: {
+          role,
+        },
+      });
+
+      if (error) {
+        toast.error(
+          error.message || "Google registration failed. Please try again.",
+        );
+        setIsGoogleLoading(false);
+      }
+    } catch {
+      toast.error("Unable to continue with Google. Please try again.");
+      setIsGoogleLoading(false);
+    }
   };
 
   return (
@@ -75,7 +136,7 @@ const SignUpPage = () => {
           {/* Form heading */}
           <div className="mb-8">
             <h2 className="font-heading text-4xl font-bold tracking-tight text-[#321A1A] sm:text-5xl">
-              Create your <span className=" text-[#A51F2D]">account.</span>
+              Create your <span className="text-[#A51F2D]">account.</span>
             </h2>
 
             <p className="mt-3 text-sm leading-7 text-[#765B50]">
@@ -287,30 +348,24 @@ const SignUpPage = () => {
               </div>
             </div>
 
-            {/* Error messages */}
-            {errors.length > 0 && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3">
-                {errors.map((error) => (
-                  <p key={error} className="text-sm text-red-600">
-                    {error}
-                  </p>
-                ))}
-              </div>
-            )}
-
             {/* Submit */}
             <Button
               type="submit"
-              className="group relative h-14 w-full gap-3 overflow-hidden rounded-xl bg-[#F97316] px-6 text-base font-bold text-white shadow-lg shadow-[#F97316]/20 transition-all duration-300 hover:-translate-y-1 hover:bg-[#EA580C] hover:shadow-xl hover:shadow-[#F97316]/30 active:translate-y-0"
+              disabled={isLoading || isGoogleLoading}
+              className="group relative h-14 w-full gap-3 overflow-hidden rounded-xl bg-[#F97316] px-6 text-base font-bold text-white shadow-lg shadow-[#F97316]/20 transition-all duration-300 hover:-translate-y-1 hover:bg-[#EA580C] hover:shadow-xl hover:shadow-[#F97316]/30 active:translate-y-0 disabled:pointer-events-none disabled:opacity-60"
             >
               <span className="absolute inset-0 -translate-x-full skew-x-[-20deg] bg-linear-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out group-hover:translate-x-full" />
 
-              <span className="relative z-10">Create My Account</span>
+              <span className="relative z-10">
+                {isLoading ? "Creating Account..." : "Create My Account"}
+              </span>
 
-              <ArrowRight
-                size={20}
-                className="relative z-10 transition-all duration-300 group-hover:translate-x-2 group-hover:scale-110"
-              />
+              {!isLoading && (
+                <ArrowRight
+                  size={20}
+                  className="relative z-10 transition-all duration-300 group-hover:translate-x-2 group-hover:scale-110"
+                />
+              )}
             </Button>
           </form>
 
@@ -326,9 +381,10 @@ const SignUpPage = () => {
           <Button
             type="button"
             variant="outline"
-            className="h-13 w-full gap-3 rounded-xl border-[#E8D8CB] bg-white text-sm font-bold text-[#321A1A] transition-all duration-200 hover:border-[#F97316]/50 hover:bg-[#FFF0DF]"
+            disabled={isLoading || isGoogleLoading}
+            onClick={handleGoogleSignUp}
+            className="h-13 w-full gap-3 rounded-xl border-[#E8D8CB] bg-white text-sm font-bold text-[#321A1A] transition-all duration-200 hover:border-[#F97316]/50 hover:bg-[#FFF0DF] disabled:pointer-events-none disabled:opacity-60"
           >
-            {/* Google logo */}
             <svg viewBox="0 0 48 48" className="size-5" aria-hidden="true">
               <path
                 fill="#EA4335"
@@ -347,7 +403,10 @@ const SignUpPage = () => {
                 d="M24 48c6.48 0 11.93-2.13 15.9-5.86l-7.65-5.94c-2.12 1.45-4.83 2.3-8.25 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"
               />
             </svg>
-            Continue with Google
+
+            {isGoogleLoading
+              ? "Connecting to Google..."
+              : "Continue with Google"}
           </Button>
 
           {/* Footer note */}

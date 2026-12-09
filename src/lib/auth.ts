@@ -9,6 +9,52 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  socialProviders: {
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID as string,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+    },
+  },
+
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "customer",
+        input: true,
+      },
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          // Public registration can create only customer or vendor accounts.
+          const role = user.role === "vendor" ? "vendor" : "customer";
+
+          return {
+            data: {
+              ...user,
+              role,
+            },
+          };
+        },
+      },
+
+      update: {
+        before: async (data) => {
+          // Prevent users from changing their own role.
+          if (Object.prototype.hasOwnProperty.call(data, "role")) {
+            return false;
+          }
+
+          return { data };
+        },
+      },
+    },
+  },
 
   database: mongodbAdapter(db, {
     client,
