@@ -301,12 +301,15 @@ const SignUpPage = () => {
             {/* Submit */}
             <Button
               type="submit"
-              className="group h-14 w-full gap-3 rounded-xl bg-[#F97316] px-6 text-base font-bold text-white shadow-lg shadow-[#F97316]/20 transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#EA580C] hover:shadow-xl active:translate-y-0"
+              className="group relative h-14 w-full gap-3 overflow-hidden rounded-xl bg-[#F97316] px-6 text-base font-bold text-white shadow-lg shadow-[#F97316]/20 transition-all duration-300 hover:-translate-y-1 hover:bg-[#EA580C] hover:shadow-xl hover:shadow-[#F97316]/30 active:translate-y-0"
             >
-              Create My Account
+              <span className="absolute inset-0 -translate-x-full skew-x-[-20deg] bg-linear-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out group-hover:translate-x-full" />
+
+              <span className="relative z-10">Create My Account</span>
+
               <ArrowRight
                 size={20}
-                className="transition-transform duration-300 group-hover:translate-x-1"
+                className="relative z-10 transition-all duration-300 group-hover:translate-x-2 group-hover:scale-110"
               />
             </Button>
           </form>
@@ -315,7 +318,7 @@ const SignUpPage = () => {
           <div className="my-6 flex items-center gap-4">
             <div className="h-px flex-1 bg-[#E8D8CB]" />
             <span className="text-xs font-semibold uppercase tracking-widest text-[#A58D80]">
-              Or continue with
+              Or
             </span>
             <div className="h-px flex-1 bg-[#E8D8CB]" />
           </div>
