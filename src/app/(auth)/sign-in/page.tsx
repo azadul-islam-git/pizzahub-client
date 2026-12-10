@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { motion } from "motion/react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { authClient } from "@/lib/auth-client";
 import {
   Mail,
   LockKeyhole,
@@ -16,36 +19,88 @@ import { Button } from "@/components/ui/button";
 import Logo from "@/components/shared/logo";
 
 const SignInPage = () => {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const redirectByRole = (role: string | undefined) => {
+    switch (role) {
+      case "vendor":
+        router.replace("/vendor/dashboard");
+        break;
+
+      case "admin":
+        router.replace("/admin/dashboard");
+        break;
+
+      case "customer":
+      default:
+        router.replace("/customer/dashboard");
+        break;
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-
-    setErrors([]);
-    setSuccessMessage("");
 
     const formData = new FormData(e.currentTarget);
     const email = String(formData.get("email") || "").trim();
     const password = String(formData.get("password") || "");
 
-    const newErrors: string[] = [];
-
-    if (!email) newErrors.push("Please enter your email address.");
-    if (!password) newErrors.push("Please enter your password.");
-
-    if (newErrors.length > 0) {
-      setErrors(newErrors);
+    if (!email) {
+      toast.error("Please enter your email address.");
       return;
     }
 
-    // Better Auth credential login will be connected here.
-    // After successful login, redirect according to the user's role.
+    if (!password) {
+      toast.error("Please enter your password.");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+
+      const { error } = await authClient.signIn.email({
+        email,
+        password,
+      });
+
+      if (error) {
+        toast.error(error.message || "Invalid email or password.");
+        return;
+      }
+
+      const { data: session, error: sessionError } =
+        await authClient.getSession();
+
+      if (sessionError || !session) {
+        toast.error("Unable to retrieve your account information.");
+        return;
+      }
+
+      toast.success("You have signed in successfully!");
+
+      redirectByRole(session.user.role ?? undefined);
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleGoogleSignIn = () => {
-    // Better Auth Google login will be connected here.
+  const handleGoogleSignIn = async () => {
+    try {
+      setIsGoogleLoading(true);
+
+      await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/auth/redirect",
+      });
+    } catch {
+      toast.error("Google sign-in failed. Please try again.");
+      setIsGoogleLoading(false);
+    }
   };
 
   return (
@@ -141,39 +196,18 @@ const SignInPage = () => {
               </div>
             </div>
 
-            {/* Error messages */}
-            {errors.length > 0 && (
-              <div
-                role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 p-3"
-              >
-                {errors.map((error) => (
-                  <p key={error} className="text-sm text-red-600">
-                    {error}
-                  </p>
-                ))}
-              </div>
-            )}
-
-            {/* Success message */}
-            {successMessage && (
-              <div
-                role="status"
-                className="rounded-xl border border-emerald-200 bg-emerald-50 p-3"
-              >
-                <p className="text-sm text-emerald-700">{successMessage}</p>
-              </div>
-            )}
-
             {/* Submit */}
             <Button
               type="submit"
+              disabled={isLoading || isGoogleLoading}
               className="group relative h-14 w-full gap-3 overflow-hidden rounded-xl bg-[#F97316] px-6 text-base font-bold text-white shadow-lg shadow-[#F97316]/20 transition-all duration-300 hover:-translate-y-1 hover:bg-[#EA580C] hover:shadow-xl hover:shadow-[#F97316]/30 active:translate-y-0"
             >
               {/* Sliding shine effect */}
               <span className="absolute inset-0 -translate-x-full skew-x-[-20deg] bg-linear-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-in-out group-hover:translate-x-full" />
 
-              <span className="relative z-10">Sign In to Your Account</span>
+              <span className="relative z-10">
+                {isLoading ? "Signing In..." : "Sign In to Your Account"}
+              </span>
 
               <ArrowRight
                 size={20}
@@ -196,6 +230,7 @@ const SignInPage = () => {
           <Button
             type="button"
             variant="outline"
+            disabled={isLoading || isGoogleLoading}
             onClick={handleGoogleSignIn}
             className="h-13 w-full gap-3 rounded-xl border-[#E8D8CB] bg-white text-sm font-bold text-[#321A1A] transition-all duration-200 hover:border-[#F97316]/50 hover:bg-[#FFF0DF]"
           >
@@ -218,7 +253,9 @@ const SignInPage = () => {
                 d="M24 48c6.48 0 11.93-2.13 15.9-5.86l-7.65-5.94c-2.12 1.45-4.83 2.3-8.25 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"
               />
             </svg>
-            Continue with Google
+            {isGoogleLoading
+              ? "Connecting to Google..."
+              : "Continue with Google"}
           </Button>
 
           {/* Footer note */}
