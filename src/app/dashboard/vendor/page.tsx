@@ -1,7 +1,7 @@
 import React from "react";
 
-const VendorPage = () => {
-  return <div>vendor dashboard page</div>;
+const VendorOverviewPage = () => {
+  return <div>vendor overview page</div>;
 };
 
-export default VendorPage;
+export default VendorOverviewPage;

@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { Fraunces, DM_Sans } from "next/font/google";
 import "./globals.css";
-import Navbar from "@/components/shared/Navbar";
-import Footer from "@/components/shared/Footer";
 import { Toaster } from "@/components/ui/sonner";
+import SiteLayout from "@/components/shared/site-layout";
 
 const fraunces = Fraunces({
   variable: "--font-fraunces",
@@ -27,9 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${fraunces.variable} ${dmSans.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <SiteLayout>{children}</SiteLayout>
         <Toaster position="top-center" richColors closeButton />
       </body>
     </html>
