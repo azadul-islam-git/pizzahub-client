@@ -27,16 +27,16 @@ const SignInPage = () => {
   const redirectByRole = (role: string | undefined) => {
     switch (role) {
       case "vendor":
-        router.replace("/vendor/dashboard");
+        router.replace("dashboard/vendor");
         break;
 
       case "admin":
-        router.replace("/admin/dashboard");
+        router.replace("dashboard/admin");
         break;
 
       case "customer":
       default:
-        router.replace("/customer/dashboard");
+        router.replace("dashboard/customer");
         break;
     }
   };

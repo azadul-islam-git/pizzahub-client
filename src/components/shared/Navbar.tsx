@@ -150,6 +150,7 @@ const Navbar = () => {
               >
                 {getDashboardLabel(role)}
               </Link>
+              <div className="mx-1 h-7 w-px bg-white/20" />
 
               {/* Profile Dropdown */}
               <DropdownMenu>
