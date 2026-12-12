@@ -1,7 +1,216 @@
-import React from "react";
+import {
+  Pizza,
+  CheckCircle2,
+  Clock3,
+  ShoppingBag,
+  Crown,
+  ArrowUpRight,
+  Plus,
+  TrendingUp,
+} from "lucide-react";
+import Link from "next/link";
 
-const VendorOverviewPage = () => {
-  return <div>vendor overview page</div>;
-};
+const stats = [
+  {
+    title: "Total Menu Items",
+    value: "—",
+    description: "All your menu items",
+    icon: Pizza,
+    iconBg: "bg-orange-100",
+    iconColor: "text-orange-600",
+  },
+  {
+    title: "Active Menu Items",
+    value: "—",
+    description: "Currently available items",
+    icon: CheckCircle2,
+    iconBg: "bg-emerald-100",
+    iconColor: "text-emerald-600",
+  },
+  {
+    title: "Pending Orders",
+    value: "—",
+    description: "Waiting for your response",
+    icon: Clock3,
+    iconBg: "bg-amber-100",
+    iconColor: "text-amber-600",
+  },
+  {
+    title: "Accepted Orders",
+    value: "—",
+    description: "Orders you've accepted",
+    icon: ShoppingBag,
+    iconBg: "bg-blue-100",
+    iconColor: "text-blue-600",
+  },
+];
 
-export default VendorOverviewPage;
+export default function VendorDashboardPage() {
+  return (
+    <div className="mx-auto w-full max-w-7xl space-y-8">
+      {/* Welcome Section */}
+      <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#711D1D] via-[#982D25] to-[#C94B27] p-6 text-white shadow-lg shadow-red-950/10 sm:p-9">
+        <div className="relative z-10 max-w-xl">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-orange-100 backdrop-blur-sm">
+            <TrendingUp size={14} />
+            Your restaurant workspace
+          </div>
+
+          <h2 className="font-heading text-3xl font-bold leading-tight sm:text-4xl">
+            Welcome back, <br className="sm:hidden" />
+            Pizza Partner!
+          </h2>
+
+          <p className="mt-3 max-w-md text-sm leading-7 text-white/75 sm:text-base">
+            Your restaurant journey starts here. Manage your menu, keep track of
+            customer orders, and grow your business with PizzaHub.
+          </p>
+
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/dashboard/vendor/add-menu-item"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-[#8E261F] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-orange-50 hover:shadow-md"
+            >
+              <Plus size={17} />
+              Add Menu Item
+            </Link>
+
+            <Link
+              href="/dashboard/vendor/my-menu-items"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-white/50 hover:bg-white/20"
+            >
+              Manage Menu
+              <ArrowUpRight size={16} />
+            </Link>
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute -right-10 -top-12 hidden size-72 items-center justify-center rounded-full border border-white/10 bg-white/5 lg:flex">
+          <div className="flex size-52 items-center justify-center rounded-full border border-white/10 bg-white/5">
+            <Pizza size={110} strokeWidth={0.8} className="text-white/20" />
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute -bottom-20 right-24 size-48 rounded-full bg-orange-400/10 blur-3xl" />
+      </section>
+
+      {/* Statistics */}
+      <section>
+        <div className="mb-5 flex items-center justify-between">
+          <div>
+            <h2 className="font-heading text-xl font-bold text-[#351011]">
+              Your Overview
+            </h2>
+            <p className="mt-1 text-sm text-[#927D74]">
+              A quick look at your restaurant activity.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {stats.map((stat) => {
+            const Icon = stat.icon;
+
+            return (
+              <div
+                key={stat.title}
+                className="group rounded-2xl border border-[#F0E5DA] bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-[#6B2118]/5"
+              >
+                <div className="flex items-center justify-between">
+                  <div
+                    className={`flex size-11 items-center justify-center rounded-xl ${stat.iconBg}`}
+                  >
+                    <Icon size={21} className={stat.iconColor} />
+                  </div>
+
+                  <ArrowUpRight
+                    size={18}
+                    className="text-[#C8B8AD] transition-colors group-hover:text-[#C94B27]"
+                  />
+                </div>
+
+                <div className="mt-5">
+                  <p className="text-sm font-medium text-[#927D74]">
+                    {stat.title}
+                  </p>
+
+                  <h3 className="mt-1 font-heading text-3xl font-bold text-[#351011]">
+                    {stat.value}
+                  </h3>
+
+                  <p className="mt-2 text-xs text-[#A6958B]">
+                    {stat.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Subscription Plan */}
+      <section className="overflow-hidden rounded-2xl border border-[#F0E0D0] bg-white shadow-sm">
+        <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+          <div className="flex items-start gap-4">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-600">
+              <Crown size={24} />
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#B47A37]">
+                Your Subscription
+              </p>
+
+              <h2 className="mt-1 font-heading text-2xl font-bold text-[#351011]">
+                Current Plan: <span className="text-[#C94B27]">—</span>
+              </h2>
+
+              <p className="mt-1 text-sm text-[#927D74]">
+                Your subscription details will appear here.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/dashboard/vendor/subscription"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#9E2F25] px-5 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#7F211B] hover:shadow-md"
+          >
+            View Subscription
+            <ArrowUpRight size={16} />
+          </Link>
+        </div>
+      </section>
+
+      {/* Analytics Placeholder */}
+      <section className="rounded-2xl border border-[#F0E5DA] bg-white p-6 shadow-sm sm:p-7">
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
+            <TrendingUp size={20} />
+          </div>
+
+          <div>
+            <h2 className="font-heading text-xl font-bold text-[#351011]">
+              Restaurant Analytics
+            </h2>
+            <p className="mt-1 text-sm text-[#927D74]">
+              Visual insights into your restaurant activity.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-6 flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-[#EADFD5] bg-[#FFFBF6] px-5 text-center">
+          <TrendingUp size={32} className="text-[#D4B9A6]" />
+
+          <h3 className="mt-3 font-semibold text-[#6B3A30]">
+            Analytics will appear here
+          </h3>
+
+          <p className="mt-1 max-w-sm text-sm leading-6 text-[#A18D82]">
+            Charts and performance insights will be connected when your
+            dashboard data is integrated.
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}
