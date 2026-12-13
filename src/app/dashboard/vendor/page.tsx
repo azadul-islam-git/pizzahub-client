@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import {
   Pizza,
   CheckCircle2,
@@ -9,43 +12,133 @@ import {
   TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 
-const stats = [
-  {
-    title: "Total Menu Items",
-    value: "—",
-    description: "All your menu items",
-    icon: Pizza,
-    iconBg: "bg-orange-100",
-    iconColor: "text-orange-600",
-  },
-  {
-    title: "Active Menu Items",
-    value: "—",
-    description: "Currently available items",
-    icon: CheckCircle2,
-    iconBg: "bg-emerald-100",
-    iconColor: "text-emerald-600",
-  },
-  {
-    title: "Pending Orders",
-    value: "—",
-    description: "Waiting for your response",
-    icon: Clock3,
-    iconBg: "bg-amber-100",
-    iconColor: "text-amber-600",
-  },
-  {
-    title: "Accepted Orders",
-    value: "—",
-    description: "Orders you've accepted",
-    icon: ShoppingBag,
-    iconBg: "bg-blue-100",
-    iconColor: "text-blue-600",
-  },
-];
+import { authClient } from "@/lib/auth-client";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+
+type MenuItem = {
+  status: string;
+  isAvailable: boolean;
+};
 
 export default function VendorDashboardPage() {
+  const { data: session, isPending } = authClient.useSession();
+
+  const [totalItems, setTotalItems] = useState(0);
+  const [activeItems, setActiveItems] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const user = session?.user;
+
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!user) {
+      return;
+    }
+
+    const fetchMenuItems = async () => {
+      try {
+        if (!API_BASE_URL) {
+          throw new Error("API URL is not configured.");
+        }
+
+        const { data: tokenData, error: tokenError } = await authClient.token();
+
+        if (tokenError || !tokenData?.token) {
+          throw new Error("Unable to authenticate your request.");
+        }
+
+        const response = await fetch(`${API_BASE_URL}/api/vendor/menu-items`, {
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.message || "Failed to load menu items.");
+        }
+
+        // Support the common response formats from the API.
+        const items: MenuItem[] = Array.isArray(result)
+          ? result
+          : Array.isArray(result.menuItems)
+            ? result.menuItems
+            : Array.isArray(result.items)
+              ? result.items
+              : Array.isArray(result.data)
+                ? result.data
+                : [];
+
+        setTotalItems(items.length);
+
+        const availableItems = items.filter(
+          (item) => item.status === "Approved" && item.isAvailable === true,
+        );
+
+        setActiveItems(availableItems.length);
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Unable to load dashboard statistics.",
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchMenuItems();
+  }, [isPending, user]);
+
+  const firstName = user?.name?.trim().split(" ")[0] || "Pizza Partner";
+
+  const subscriptionPlan = user?.subscriptionPlan || "free";
+
+  const formattedPlan =
+    subscriptionPlan.charAt(0).toUpperCase() + subscriptionPlan.slice(1);
+
+  const isStatsLoading = isPending || (!!user && isLoading);
+
+  const stats = [
+    {
+      title: "Total Menu Items",
+      value: isStatsLoading ? "..." : String(totalItems),
+      description: "All your menu items",
+      icon: Pizza,
+      iconBg: "bg-orange-100",
+      iconColor: "text-orange-600",
+    },
+    {
+      title: "Active Menu Items",
+      value: isStatsLoading ? "..." : String(activeItems),
+      description: "Approved and available items",
+      icon: CheckCircle2,
+      iconBg: "bg-emerald-100",
+      iconColor: "text-emerald-600",
+    },
+    {
+      title: "Pending Orders",
+      value: "—",
+      description: "Order tracking coming soon",
+      icon: Clock3,
+      iconBg: "bg-amber-100",
+      iconColor: "text-amber-600",
+    },
+    {
+      title: "Accepted Orders",
+      value: "—",
+      description: "Order tracking coming soon",
+      icon: ShoppingBag,
+      iconBg: "bg-blue-100",
+      iconColor: "text-blue-600",
+    },
+  ];
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
       {/* Welcome Section */}
@@ -58,7 +151,7 @@ export default function VendorDashboardPage() {
 
           <h2 className="font-heading text-3xl font-bold leading-tight sm:text-4xl">
             Welcome back, <br className="sm:hidden" />
-            Pizza Partner!
+            {firstName}!
           </h2>
 
           <p className="mt-3 max-w-md text-sm leading-7 text-white/75 sm:text-base">
@@ -162,11 +255,12 @@ export default function VendorDashboardPage() {
               </p>
 
               <h2 className="mt-1 font-heading text-2xl font-bold text-[#351011]">
-                Current Plan: <span className="text-[#C94B27]">—</span>
+                Current Plan:{" "}
+                <span className="text-[#C94B27]">{formattedPlan}</span>
               </h2>
 
               <p className="mt-1 text-sm text-[#927D74]">
-                Your subscription details will appear here.
+                Your current PizzaHub subscription plan.
               </p>
             </div>
           </div>

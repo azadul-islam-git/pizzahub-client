@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import {
   Camera,
   UserRound,
@@ -11,17 +17,26 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-
-import { Button } from "@/components/ui/button";
 import Image from "next/image";
 
+import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+
 export default function VendorProfileSettingsPage() {
-  const [name, setName] = useState("Restaurant Owner");
-  const [businessName, setBusinessName] = useState("My Pizza Restaurant");
+  const { data: session, isPending } = authClient.useSession();
+
+  const [name, setName] = useState<string | null>(null);
+  const [businessName, setBusinessName] = useState<string | null>(null);
+  const [currentImage, setCurrentImage] = useState<string | null>(null);
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
-  const email = "vendor@example.com";
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const user = session?.user;
 
   useEffect(() => {
     return () => {
@@ -44,18 +59,107 @@ export default function VendorProfileSettingsPage() {
     setPreview(URL.createObjectURL(selectedImage));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    toast.info("Profile update will be connected to the backend later.");
+    const updatedName = name ?? user?.name ?? "";
+    const updatedBusinessName = businessName ?? user?.businessName ?? "";
+
+    if (!updatedName.trim() || !updatedBusinessName.trim()) {
+      toast.error("Please fill in all required fields.");
+      return;
+    }
+
+    if (!user) {
+      toast.error("Unable to load your account information.");
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      let uploadedImageUrl = "";
+
+      // Upload a new profile image if one was selected.
+      if (image) {
+        if (!API_BASE_URL) {
+          toast.error("API URL is not configured.");
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append("image", image);
+
+        const uploadResponse = await fetch(`${API_BASE_URL}/api/upload-image`, {
+          method: "POST",
+          body: formData,
+        });
+
+        const uploadData = await uploadResponse.json();
+
+        if (!uploadResponse.ok || !uploadData.success || !uploadData.imageUrl) {
+          throw new Error(uploadData.message || "Image upload failed.");
+        }
+
+        uploadedImageUrl = uploadData.imageUrl;
+      }
+
+      const updateData = await authClient.updateUser({
+        name: updatedName.trim(),
+        businessName: updatedBusinessName.trim(),
+        ...(uploadedImageUrl ? { image: uploadedImageUrl } : {}),
+      });
+
+      if (updateData.error) {
+        throw new Error(updateData.error.message || "Profile update failed.");
+      }
+
+      if (uploadedImageUrl) {
+        setCurrentImage(uploadedImageUrl);
+      }
+
+      setImage(null);
+      setPreview("");
+
+      if (imageInputRef.current) {
+        imageInputRef.current.value = "";
+      }
+
+      toast.success("Your profile has been updated successfully.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCancel = () => {
-    setName("Restaurant Owner");
-    setBusinessName("My Pizza Restaurant");
+    if (!user) return;
+
+    setName(null);
+    setBusinessName(null);
+    setCurrentImage(null);
     setImage(null);
+    setPreview("");
+
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
+
     toast.info("Changes discarded.");
   };
+
+  if (isPending) {
+    return (
+      <div className="mx-auto w-full max-w-5xl rounded-2xl border border-[#F0E5DA] bg-white p-8 text-center text-sm text-[#927D74]">
+        Loading your profile...
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-7">
@@ -90,11 +194,13 @@ export default function VendorProfileSettingsPage() {
 
           <div className="mt-6 flex flex-col items-center gap-5 sm:flex-row">
             <div className="relative flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-orange-100 bg-[#FFF7ED]">
-              {preview ? (
+              {preview || currentImage || user?.image ? (
                 <Image
-                  src={preview}
-                  alt="Profile preview"
-                  className="h-full w-full object-cover"
+                  src={preview || currentImage || user?.image || ""}
+                  alt="Profile photo"
+                  fill
+                  unoptimized
+                  className="object-cover"
                 />
               ) : (
                 <UserRound size={42} className="text-[#C94B27]" />
@@ -111,6 +217,7 @@ export default function VendorProfileSettingsPage() {
               </label>
 
               <input
+                ref={imageInputRef}
                 id="profileImage"
                 type="file"
                 accept="image/*"
@@ -119,8 +226,7 @@ export default function VendorProfileSettingsPage() {
               />
 
               <p className="mt-2 text-xs leading-5 text-[#A18D82]">
-                Optional. Choose an image from your device. Image hosting will
-                be connected later.
+                Optional. Choose an image from your device.
               </p>
             </div>
           </div>
@@ -157,7 +263,7 @@ export default function VendorProfileSettingsPage() {
                 id="name"
                 type="text"
                 required
-                value={name}
+                value={name ?? user?.name ?? ""}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Enter your full name"
                 className="h-12 w-full rounded-xl border border-[#EADFD5] bg-[#FFFCF9] pl-11 pr-4 text-sm text-[#351011] outline-none transition focus:border-[#C94B27] focus:ring-2 focus:ring-[#C94B27]/10"
@@ -183,7 +289,7 @@ export default function VendorProfileSettingsPage() {
               <input
                 id="email"
                 type="email"
-                value={email}
+                value={user?.email || ""}
                 readOnly
                 className="h-12 w-full cursor-not-allowed rounded-xl border border-[#EADFD5] bg-[#F8F4F0] pl-11 pr-4 text-sm text-[#927D74] outline-none"
               />
@@ -213,7 +319,7 @@ export default function VendorProfileSettingsPage() {
                 id="businessName"
                 type="text"
                 required
-                value={businessName}
+                value={businessName ?? user?.businessName ?? ""}
                 onChange={(event) => setBusinessName(event.target.value)}
                 placeholder="Enter your restaurant name"
                 className="h-12 w-full rounded-xl border border-[#EADFD5] bg-[#FFFCF9] pl-11 pr-4 text-sm text-[#351011] outline-none transition focus:border-[#C94B27] focus:ring-2 focus:ring-[#C94B27]/10"
@@ -244,6 +350,7 @@ export default function VendorProfileSettingsPage() {
             type="button"
             variant="outline"
             onClick={handleCancel}
+            disabled={isSaving}
             className="h-12 border-[#E5D5C8] px-6 text-[#73584D] hover:bg-orange-50"
           >
             <RotateCcw size={16} />
@@ -252,10 +359,11 @@ export default function VendorProfileSettingsPage() {
 
           <Button
             type="submit"
+            disabled={isSaving}
             className="h-12 bg-[#A92F26] px-7 text-white shadow-md shadow-red-950/10 hover:bg-[#87221D]"
           >
             <Save size={17} />
-            Save Changes
+            {isSaving ? "Saving..." : "Save Changes"}
           </Button>
         </div>
       </form>
