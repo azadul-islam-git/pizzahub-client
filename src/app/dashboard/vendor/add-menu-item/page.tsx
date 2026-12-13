@@ -27,6 +27,7 @@ const categories = [
 export default function AddMenuItemPage() {
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -54,7 +55,29 @@ export default function AddMenuItemPage() {
     setPreview("");
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  // image upload function
+  const handleImageUpload = async (file: File) => {
+    const formData = new FormData();
+    formData.append("image", file);
+
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL}/api/upload-image`,
+      {
+        method: "POST",
+        body: formData,
+      },
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || "Image upload failed.");
+    }
+
+    return result.imageUrl as string;
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!image) {
@@ -62,9 +85,19 @@ export default function AddMenuItemPage() {
       return;
     }
 
-    toast.info(
-      "The form is ready. Image upload and saving will be connected after API setup.",
-    );
+    try {
+      setIsUploading(true);
+
+      const imageUrl = await handleImageUpload(image);
+
+      toast.success("Image uploaded successfully!");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Image upload failed.",
+      );
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   return (
@@ -314,8 +347,8 @@ export default function AddMenuItemPage() {
             )}
 
             <p className="text-xs leading-5 text-[#A18D82]">
-              An item image is required. ImgBB upload integration will be added
-              later.
+              An item image is required. Your image will be uploaded securely
+              before the menu item is saved.
             </p>
           </aside>
         </div>
@@ -333,10 +366,11 @@ export default function AddMenuItemPage() {
 
           <Button
             type="submit"
+            disabled={isUploading}
             className="h-12 bg-[#A92F26] px-7 text-white shadow-md shadow-red-950/10 hover:bg-[#87221D]"
           >
             <Plus size={17} />
-            Save Menu Item
+            {isUploading ? "Uploading Image..." : "Save Menu Item"}
           </Button>
         </div>
       </form>
