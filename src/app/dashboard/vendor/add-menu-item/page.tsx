@@ -14,6 +14,7 @@ import Image from "next/image";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
 
 const categories = [
   "Classic Pizzas",
@@ -85,15 +86,57 @@ export default function AddMenuItemPage() {
       return;
     }
 
+    // Capture form values before starting asynchronous operations
+    const formData = new FormData(event.currentTarget);
+
     try {
       setIsUploading(true);
 
+      // Get JWT token
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in again.");
+      }
+
+      // Upload image to ImgBB
       const imageUrl = await handleImageUpload(image);
 
-      toast.success("Image uploaded successfully!");
+      // Prepare menu item data
+      const menuItemData = {
+        name: String(formData.get("name") ?? ""),
+        category: String(formData.get("category") ?? ""),
+        description: String(formData.get("description") ?? ""),
+        price: String(formData.get("price") ?? ""),
+        location: String(formData.get("location") ?? ""),
+        imageUrl,
+      };
+
+      // Send menu item to Express backend
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/menu-items`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+          body: JSON.stringify(menuItemData),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to create menu item.");
+      }
+
+      toast.success("Menu item submitted for approval!");
+
+      console.log("Created menu item:", result);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Image upload failed.",
+        error instanceof Error ? error.message : "Something went wrong.",
       );
     } finally {
       setIsUploading(false);
