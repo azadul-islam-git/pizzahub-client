@@ -1,80 +1,47 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { authClient } from "@/lib/auth-client";
 import {
   Plus,
   Search,
   Pizza,
-  MoreHorizontal,
   MapPin,
   Pencil,
   Trash2,
-  Eye,
   CheckCircle2,
   Clock3,
   XCircle,
-  Power,
   PackageOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
 type ApprovalStatus = "Pending" | "Approved" | "Rejected";
 
 interface MenuItem {
-  id: number;
+  id: string;
   name: string;
   category: string;
+  description: string;
   price: number;
   location: string;
   image: string;
   status: ApprovalStatus;
   available: boolean;
 }
-
-const initialItems: MenuItem[] = [
-  {
-    id: 1,
-    name: "Classic Margherita",
-    category: "Classic Pizzas",
-    price: 450,
-    location: "Dhanmondi, Dhaka",
-    image: "https://images.unsplash.com/photo-1579751626657-72bc17010498?w=700",
-    status: "Approved",
-    available: true,
-  },
-  {
-    id: 2,
-    name: "Pepperoni Feast",
-    category: "Meat Lovers",
-    price: 650,
-    location: "Dhanmondi, Dhaka",
-    image: "https://images.unsplash.com/photo-1628840042765-356cda07504e?w=700",
-    status: "Pending",
-    available: true,
-  },
-  {
-    id: 3,
-    name: "Garden Fresh Pizza",
-    category: "Vegetarian Pizzas",
-    price: 520,
-    location: "Dhanmondi, Dhaka",
-    image: "https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?w=700",
-    status: "Rejected",
-    available: false,
-  },
-  {
-    id: 4,
-    name: "BBQ Chicken Pizza",
-    category: "Meat Lovers",
-    price: 720,
-    location: "Dhanmondi, Dhaka",
-    image: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=700",
-    status: "Approved",
-    available: true,
-  },
-];
 
 const categories = [
   "All Categories",
@@ -93,10 +60,85 @@ const statusStyles: Record<ApprovalStatus, string> = {
 };
 
 export default function VendorMenuItemsPage() {
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All Categories");
   const [status, setStatus] = useState("All Status");
+  const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
+  const [deletingItemId, setDeletingItemId] = useState<string | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<MenuItem | null>(null);
+  const [itemToEdit, setItemToEdit] = useState<MenuItem | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const [editForm, setEditForm] = useState({
+    name: "",
+    category: "",
+    description: "",
+    price: "",
+    location: "",
+  });
+
+  useEffect(() => {
+    const fetchMenuItems = async () => {
+      try {
+        const { data: tokenData, error: tokenError } = await authClient.token();
+
+        if (tokenError || !tokenData?.token) {
+          throw new Error("Please sign in again.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/vendor/menu-items`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokenData.token}`,
+            },
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Failed to load menu items.");
+        }
+
+        const formattedItems: MenuItem[] = result.menuItems.map(
+          (item: {
+            _id: string;
+            name: string;
+            category: string;
+            price: number;
+            location: string;
+            imageUrl: string;
+            status: ApprovalStatus;
+            isAvailable: boolean;
+            description: string;
+          }) => ({
+            id: item._id,
+            name: item.name,
+            category: item.category,
+            price: item.price,
+            location: item.location,
+            image: item.imageUrl,
+            status: item.status,
+            available: item.isAvailable,
+            description: item.description,
+          }),
+        );
+
+        setItems(formattedItems);
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to load menu items.",
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchMenuItems();
+  }, []);
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
@@ -140,23 +182,153 @@ export default function VendorMenuItemsPage() {
     },
   ];
 
-  const toggleAvailability = (id: number) => {
-    setItems((previous) =>
-      previous.map((item) =>
-        item.id === id ? { ...item, available: !item.available } : item,
-      ),
-    );
+  const toggleAvailability = async (id: string) => {
+    try {
+      setUpdatingItemId(id);
 
-    toast.success("Preview availability updated.");
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in again.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/vendor/menu-items/${id}/availability`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to update availability.");
+      }
+
+      setItems((previous) =>
+        previous.map((item) =>
+          item.id === id ? { ...item, available: result.isAvailable } : item,
+        ),
+      );
+
+      toast.success("Availability updated successfully.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setUpdatingItemId(null);
+    }
   };
 
-  const deleteItem = (id: number) => {
-    setItems((previous) => previous.filter((item) => item.id !== id));
-    toast.success("Item removed from the local preview.");
+  const deleteItem = async (id: string) => {
+    try {
+      setDeletingItemId(id);
+
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in again.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/vendor/menu-items/${id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to delete menu item.");
+      }
+
+      setItems((previous) => previous.filter((item) => item.id !== id));
+
+      setItemToDelete(null);
+
+      toast.success("Menu item deleted successfully.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setDeletingItemId(null);
+    }
   };
 
-  const handleEdit = () => {
-    toast.info("Edit functionality will be connected later.");
+  const handleEdit = (item: MenuItem) => {
+    setItemToEdit(item);
+
+    setEditForm({
+      name: item.name,
+      category: item.category,
+      description: item.description,
+      price: String(item.price),
+      location: item.location,
+    });
+  };
+
+  const handleUpdate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!itemToEdit) return;
+
+    try {
+      setIsSaving(true);
+
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in again.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/vendor/menu-items/${itemToEdit.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(editForm),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to update menu item.");
+      }
+
+      setItems((previous) =>
+        previous.map((item) =>
+          item.id === itemToEdit.id
+            ? {
+                ...item,
+                ...editForm,
+                price: Number(editForm.price),
+              }
+            : item,
+        ),
+      );
+
+      setItemToEdit(null);
+      toast.success("Menu item updated successfully.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -273,7 +445,13 @@ export default function VendorMenuItemsPage() {
           </div>
         </div>
 
-        {filteredItems.length === 0 ? (
+        {isLoading ? (
+          <div className="flex min-h-72 items-center justify-center rounded-2xl border border-[#F0E5DA] bg-white">
+            <p className="text-sm font-medium text-[#927D74]">
+              Loading your menu items...
+            </p>
+          </div>
+        ) : filteredItems.length === 0 ? (
           <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-[#EADFD5] bg-white px-5 text-center">
             <div className="flex size-16 items-center justify-center rounded-2xl bg-orange-50 text-[#C94B27]">
               <PackageOpen size={30} />
@@ -323,17 +501,6 @@ export default function VendorMenuItemsPage() {
                   >
                     {item.status}
                   </span>
-
-                  <div className="absolute right-3 top-3">
-                    <button
-                      type="button"
-                      onClick={handleEdit}
-                      aria-label={`More actions for ${item.name}`}
-                      className="flex size-9 items-center justify-center rounded-full bg-white/95 text-[#51342D] shadow-sm transition hover:bg-white"
-                    >
-                      <MoreHorizontal size={19} />
-                    </button>
-                  </div>
                 </div>
 
                 {/* Content */}
@@ -374,7 +541,9 @@ export default function VendorMenuItemsPage() {
                     <button
                       type="button"
                       onClick={() => toggleAvailability(item.id)}
-                      disabled={item.status !== "Approved"}
+                      disabled={
+                        item.status !== "Approved" || updatingItemId === item.id
+                      }
                       aria-label={`Toggle availability for ${item.name}`}
                       className={`relative h-6 w-11 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                         item.available && item.status === "Approved"
@@ -396,7 +565,7 @@ export default function VendorMenuItemsPage() {
                   <div className="mt-4 flex gap-2">
                     <button
                       type="button"
-                      onClick={handleEdit}
+                      onClick={() => handleEdit(item)}
                       className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#EADFD5] py-2.5 text-sm font-semibold text-[#73584D] transition hover:bg-orange-50"
                     >
                       <Pencil size={15} />
@@ -405,8 +574,9 @@ export default function VendorMenuItemsPage() {
 
                     <button
                       type="button"
-                      onClick={() => deleteItem(item.id)}
-                      className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-red-100 text-red-500 transition hover:bg-red-50"
+                      onClick={() => setItemToDelete(item)}
+                      disabled={deletingItemId === item.id}
+                      className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-red-100 text-red-500 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                       aria-label={`Delete ${item.name}`}
                     >
                       <Trash2 size={16} />
@@ -420,8 +590,177 @@ export default function VendorMenuItemsPage() {
       </section>
 
       <p className="text-center text-xs text-[#A18D82]">
-        Preview data only. Changes are not saved to the database.
+        Your menu items are synced with your database.
       </p>
+
+      {/* Edit Menu Item Dialog */}
+      {itemToEdit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#F0E5DA] bg-[#FFFCF9] p-6 shadow-2xl sm:p-8">
+            <div className="mb-6">
+              <p className="text-sm font-semibold text-[#C94B27]">
+                Menu Management
+              </p>
+
+              <h3 className="mt-1 font-heading text-2xl font-bold text-[#351011]">
+                Edit Menu Item
+              </h3>
+
+              <p className="mt-2 text-sm text-[#927D74]">
+                Update your menu item&apos;s information below.
+              </p>
+            </div>
+
+            <form onSubmit={handleUpdate} className="space-y-4">
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-[#51342D]">
+                  Item Name
+                </label>
+                <input
+                  required
+                  value={editForm.name}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, name: e.target.value })
+                  }
+                  className="h-11 w-full rounded-xl border border-[#EADFD5] bg-white px-4 text-sm outline-none focus:border-[#C94B27]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-[#51342D]">
+                  Category
+                </label>
+                <select
+                  required
+                  value={editForm.category}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, category: e.target.value })
+                  }
+                  className="h-11 w-full rounded-xl border border-[#EADFD5] bg-white px-4 text-sm outline-none focus:border-[#C94B27]"
+                >
+                  {categories.slice(1).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-[#51342D]">
+                  Description
+                </label>
+                <textarea
+                  required
+                  rows={4}
+                  value={editForm.description}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, description: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-[#EADFD5] bg-white px-4 py-3 text-sm outline-none focus:border-[#C94B27]"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-[#51342D]">
+                    Price (৳)
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={editForm.price}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, price: e.target.value })
+                    }
+                    className="h-11 w-full rounded-xl border border-[#EADFD5] bg-white px-4 text-sm outline-none focus:border-[#C94B27]"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-[#51342D]">
+                    Location
+                  </label>
+                  <input
+                    required
+                    value={editForm.location}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, location: e.target.value })
+                    }
+                    className="h-11 w-full rounded-xl border border-[#EADFD5] bg-white px-4 text-sm outline-none focus:border-[#C94B27]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setItemToEdit(null)}
+                  disabled={isSaving}
+                  className="rounded-xl border border-[#EADFD5] px-5 py-3 text-sm font-semibold text-[#73584D] transition hover:bg-orange-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="rounded-xl bg-[#C94B27] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#A93620] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSaving ? "Saving Changes..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog
+        open={!!itemToDelete}
+        onOpenChange={(open) => {
+          if (!open) setItemToDelete(null);
+        }}
+      >
+        <AlertDialogContent className="border-[#F0E5DA] bg-[#FFFCF9] sm:rounded-2xl">
+          <AlertDialogHeader>
+            <div className="mb-2 flex size-12 items-center justify-center rounded-xl bg-red-50 text-red-500">
+              <Trash2 size={22} />
+            </div>
+
+            <AlertDialogTitle className="font-heading text-xl font-bold text-[#351011]">
+              Delete Menu Item?
+            </AlertDialogTitle>
+
+            <AlertDialogDescription className="text-sm leading-6 text-[#927D74]">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-[#351011]">
+                {itemToDelete?.name}
+              </span>
+              ? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter className="mt-3">
+            <AlertDialogCancel className="rounded-xl border-[#EADFD5]">
+              Cancel
+            </AlertDialogCancel>
+
+            <AlertDialogAction
+              onClick={() => {
+                if (itemToDelete) {
+                  deleteItem(itemToDelete.id);
+                }
+              }}
+              className="rounded-xl bg-[#C94B27] text-white hover:bg-[#A93620]"
+            >
+              Delete Item
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
