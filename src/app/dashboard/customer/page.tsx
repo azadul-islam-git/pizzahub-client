@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { authClient } from "@/lib/auth-client";
+
 import Link from "next/link";
 import {
   ShoppingBag,
@@ -13,42 +16,95 @@ import {
   Sparkles,
 } from "lucide-react";
 
-const stats = [
-  {
-    title: "Total Orders",
-    value: "—",
-    description: "All your orders",
-    icon: ShoppingBag,
-    iconBg: "bg-orange-100",
-    iconColor: "text-orange-600",
-  },
-  {
-    title: "Pending Orders",
-    value: "—",
-    description: "Waiting for confirmation",
-    icon: Clock3,
-    iconBg: "bg-amber-100",
-    iconColor: "text-amber-600",
-  },
-  {
-    title: "Accepted Orders",
-    value: "—",
-    description: "Confirmed by restaurants",
-    icon: CheckCircle2,
-    iconBg: "bg-emerald-100",
-    iconColor: "text-emerald-600",
-  },
-  {
-    title: "Rejected Orders",
-    value: "—",
-    description: "Orders not accepted",
-    icon: XCircle,
-    iconBg: "bg-red-100",
-    iconColor: "text-red-600",
-  },
-];
+interface DashboardStats {
+  totalOrders: number;
+  pendingOrders: number;
+  acceptedOrders: number;
+  rejectedOrders: number;
+}
 
 export default function CustomerDashboardPage() {
+  const [statistics, setStatistics] = useState<DashboardStats>({
+    totalOrders: 0,
+    pendingOrders: 0,
+    acceptedOrders: 0,
+    rejectedOrders: 0,
+  });
+
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchDashboardStats = async () => {
+      try {
+        const { data: tokenData, error: tokenError } = await authClient.token();
+
+        if (tokenError || !tokenData?.token) {
+          throw new Error("Authentication failed. Please sign in again.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/customer/dashboard`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokenData.token}`,
+            },
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Failed to retrieve dashboard statistics.",
+          );
+        }
+
+        setStatistics(result.statistics);
+      } catch (error) {
+        console.error("Dashboard statistics error:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchDashboardStats();
+  }, []);
+
+  const stats = [
+    {
+      title: "Total Orders",
+      value: statistics.totalOrders,
+      description: "All your orders",
+      icon: ShoppingBag,
+      iconBg: "bg-orange-100",
+      iconColor: "text-orange-600",
+    },
+    {
+      title: "Pending Orders",
+      value: statistics.pendingOrders,
+      description: "Waiting for confirmation",
+      icon: Clock3,
+      iconBg: "bg-amber-100",
+      iconColor: "text-amber-600",
+    },
+    {
+      title: "Accepted Orders",
+      value: statistics.acceptedOrders,
+      description: "Confirmed by restaurants",
+      icon: CheckCircle2,
+      iconBg: "bg-emerald-100",
+      iconColor: "text-emerald-600",
+    },
+    {
+      title: "Rejected Orders",
+      value: statistics.rejectedOrders,
+      description: "Orders not accepted",
+      icon: XCircle,
+      iconBg: "bg-red-100",
+      iconColor: "text-red-600",
+    },
+  ];
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
       {/* Welcome Banner */}
@@ -128,7 +184,7 @@ export default function CustomerDashboardPage() {
                   </p>
 
                   <h3 className="mt-1 font-heading text-3xl font-bold text-[#351011]">
-                    {stat.value}
+                    {isLoading ? "—" : stat.value}
                   </h3>
 
                   <p className="mt-2 text-xs text-[#A6958B]">
@@ -235,7 +291,7 @@ export default function CustomerDashboardPage() {
       </section>
 
       <p className="text-center text-xs text-[#A18D82]">
-        Your order statistics will appear here once connected to your account.
+        Your PizzaHub dashboard is up to date. Enjoy exploring!
       </p>
     </div>
   );

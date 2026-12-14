@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { authClient } from "@/lib/auth-client";
 import {
   Camera,
   UserRound,
@@ -14,14 +15,33 @@ import { Button } from "@/components/ui/button";
 import Image from "next/image";
 
 export default function CustomerProfileSettingsPage() {
-  const [name, setName] = useState("Customer Name");
-  const [preview, setPreview] = useState("");
+  const { data: session, isPending } = authClient.useSession();
 
-  const email = "customer@example.com";
+  const user = session?.user;
+
+  const [nameOverride, setName] = useState<{
+    userId: string;
+    value: string;
+  } | null>(null);
+  const [previewOverride, setPreview] = useState<{
+    userId: string;
+    value: string;
+  } | null>(null);
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const userId = user?.id ?? "";
+  const name =
+    nameOverride?.userId === userId ? nameOverride.value : user?.name || "";
+  const email = user?.email || "";
+  const preview =
+    previewOverride?.userId === userId
+      ? previewOverride.value
+      : user?.image || "";
 
   useEffect(() => {
     return () => {
-      if (preview) URL.revokeObjectURL(preview);
+      if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
     };
   }, [preview]);
 
@@ -36,18 +56,82 @@ export default function CustomerProfileSettingsPage() {
       return;
     }
 
-    setPreview(URL.createObjectURL(selectedImage));
+    if (selectedImage.size > 10 * 1024 * 1024) {
+      toast.error("Image size must be less than 10 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setSelectedImage(selectedImage);
+    setPreview({ userId, value: URL.createObjectURL(selectedImage) });
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    toast.info("Profile update will be connected to the backend later.");
+    if (!name.trim() || name.trim().length < 2) {
+      toast.error("Name must be at least 2 characters long.");
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      let imageUrl = user?.image || "";
+
+      // Upload image if a new one was selected
+      if (selectedImage) {
+        const formData = new FormData();
+        formData.append("image", selectedImage);
+
+        const uploadResponse = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/upload-image`,
+          {
+            method: "POST",
+            body: formData,
+          },
+        );
+
+        const uploadResult = await uploadResponse.json();
+
+        if (!uploadResponse.ok || !uploadResult.success) {
+          throw new Error(uploadResult.message || "Image upload failed.");
+        }
+
+        imageUrl = uploadResult.imageUrl;
+      }
+
+      // Update Better Auth user information
+      const { error } = await authClient.updateUser({
+        name: name.trim(),
+        image: imageUrl || undefined,
+      });
+
+      if (error) {
+        throw new Error(error.message || "Profile update failed.");
+      }
+
+      setName({ userId, value: name.trim() });
+      setPreview({ userId, value: imageUrl });
+      setSelectedImage(null);
+
+      toast.success("Profile updated successfully.");
+    } catch (error) {
+      console.error("Profile update error:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while updating your profile.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCancel = () => {
-    setName("Customer Name");
-    setPreview("");
+    setName(null);
+    setPreview(null);
 
     const fileInput = document.getElementById(
       "profileImage",
@@ -123,8 +207,7 @@ export default function CustomerProfileSettingsPage() {
               />
 
               <p className="mt-2 text-xs leading-5 text-[#A18D82]">
-                Optional. Choose an image from your device. Image hosting will
-                be connected later.
+                Optional. JPG, PNG, or other image formats up to 10 MB.
               </p>
             </div>
           </div>
@@ -163,7 +246,9 @@ export default function CustomerProfileSettingsPage() {
                 required
                 minLength={2}
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) =>
+                  setName({ userId, value: event.target.value })
+                }
                 placeholder="Enter your full name"
                 className="h-12 w-full rounded-xl border border-[#EADFD5] bg-[#FFFCF9] pl-11 pr-4 text-sm text-[#351011] outline-none transition focus:border-[#C94B27] focus:ring-2 focus:ring-[#C94B27]/10"
               />
@@ -230,10 +315,11 @@ export default function CustomerProfileSettingsPage() {
 
           <Button
             type="submit"
+            disabled={isSaving || isPending}
             className="h-12 bg-[#A92F26] px-7 text-white shadow-md shadow-red-950/10 hover:bg-[#87221D]"
           >
             <Save size={17} />
-            Save Changes
+            {isSaving ? "Saving..." : "Save Changes"}
           </Button>
         </div>
       </form>
