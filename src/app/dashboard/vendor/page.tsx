@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   Plus,
   TrendingUp,
+  XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -23,11 +24,21 @@ type MenuItem = {
   isAvailable: boolean;
 };
 
+type VendorOrder = {
+  _id: string;
+  status: "Pending" | "Accepted" | "Rejected";
+};
+
 export default function VendorDashboardPage() {
   const { data: session, isPending } = authClient.useSession();
 
   const [totalItems, setTotalItems] = useState(0);
   const [activeItems, setActiveItems] = useState(0);
+
+  const [pendingOrders, setPendingOrders] = useState(0);
+  const [acceptedOrders, setAcceptedOrders] = useState(0);
+  const [rejectedOrders, setRejectedOrders] = useState(0);
+
   const [isLoading, setIsLoading] = useState(true);
 
   const user = session?.user;
@@ -35,11 +46,7 @@ export default function VendorDashboardPage() {
   useEffect(() => {
     if (isPending) return;
 
-    if (!user) {
-      return;
-    }
-
-    const fetchMenuItems = async () => {
+    const fetchDashboardData = async () => {
       try {
         if (!API_BASE_URL) {
           throw new Error("API URL is not configured.");
@@ -51,36 +58,53 @@ export default function VendorDashboardPage() {
           throw new Error("Unable to authenticate your request.");
         }
 
-        const response = await fetch(`${API_BASE_URL}/api/vendor/menu-items`, {
-          headers: {
-            Authorization: `Bearer ${tokenData.token}`,
-          },
-        });
+        const headers = {
+          Authorization: `Bearer ${tokenData.token}`,
+        };
 
-        const result = await response.json();
+        const [menuResponse, ordersResponse] = await Promise.all([
+          fetch(`${API_BASE_URL}/api/vendor/menu-items`, { headers }),
+          fetch(`${API_BASE_URL}/api/vendor/orders`, { headers }),
+        ]);
 
-        if (!response.ok) {
-          throw new Error(result.message || "Failed to load menu items.");
+        const menuResult = await menuResponse.json();
+        const ordersResult = await ordersResponse.json();
+
+        if (!menuResponse.ok || menuResult.success === false) {
+          throw new Error(menuResult.message || "Failed to load menu items.");
         }
 
-        // Support the common response formats from the API.
-        const items: MenuItem[] = Array.isArray(result)
-          ? result
-          : Array.isArray(result.menuItems)
-            ? result.menuItems
-            : Array.isArray(result.items)
-              ? result.items
-              : Array.isArray(result.data)
-                ? result.data
-                : [];
+        if (!ordersResponse.ok || !ordersResult.success) {
+          throw new Error(
+            ordersResult.message || "Failed to load vendor orders.",
+          );
+        }
+
+        const items: MenuItem[] = Array.isArray(menuResult)
+          ? menuResult
+          : menuResult.menuItems || menuResult.items || menuResult.data || [];
+
+        const orders: VendorOrder[] = ordersResult.orders || [];
 
         setTotalItems(items.length);
 
-        const availableItems = items.filter(
-          (item) => item.status === "Approved" && item.isAvailable === true,
+        setActiveItems(
+          items.filter(
+            (item) => item.status === "Approved" && item.isAvailable === true,
+          ).length,
         );
 
-        setActiveItems(availableItems.length);
+        setPendingOrders(
+          orders.filter((order) => order.status === "Pending").length,
+        );
+
+        setAcceptedOrders(
+          orders.filter((order) => order.status === "Accepted").length,
+        );
+
+        setRejectedOrders(
+          orders.filter((order) => order.status === "Rejected").length,
+        );
       } catch (error) {
         toast.error(
           error instanceof Error
@@ -92,7 +116,7 @@ export default function VendorDashboardPage() {
       }
     };
 
-    fetchMenuItems();
+    fetchDashboardData();
   }, [isPending, user]);
 
   const firstName = user?.name?.trim().split(" ")[0] || "Pizza Partner";
@@ -107,7 +131,7 @@ export default function VendorDashboardPage() {
   const stats = [
     {
       title: "Total Menu Items",
-      value: isStatsLoading ? "..." : String(totalItems),
+      value: totalItems,
       description: "All your menu items",
       icon: Pizza,
       iconBg: "bg-orange-100",
@@ -115,7 +139,7 @@ export default function VendorDashboardPage() {
     },
     {
       title: "Active Menu Items",
-      value: isStatsLoading ? "..." : String(activeItems),
+      value: activeItems,
       description: "Approved and available items",
       icon: CheckCircle2,
       iconBg: "bg-emerald-100",
@@ -123,19 +147,27 @@ export default function VendorDashboardPage() {
     },
     {
       title: "Pending Orders",
-      value: "—",
-      description: "Order tracking coming soon",
+      value: pendingOrders,
+      description: "Waiting for your response",
       icon: Clock3,
       iconBg: "bg-amber-100",
       iconColor: "text-amber-600",
     },
     {
       title: "Accepted Orders",
-      value: "—",
-      description: "Order tracking coming soon",
+      value: acceptedOrders,
+      description: "Orders you've accepted",
       icon: ShoppingBag,
       iconBg: "bg-blue-100",
       iconColor: "text-blue-600",
+    },
+    {
+      title: "Rejected Orders",
+      value: rejectedOrders,
+      description: "Orders you've rejected",
+      icon: XCircle,
+      iconBg: "bg-red-100",
+      iconColor: "text-red-600",
     },
   ];
 
@@ -200,7 +232,7 @@ export default function VendorDashboardPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
           {stats.map((stat) => {
             const Icon = stat.icon;
 
@@ -228,7 +260,7 @@ export default function VendorDashboardPage() {
                   </p>
 
                   <h3 className="mt-1 font-heading text-3xl font-bold text-[#351011]">
-                    {stat.value}
+                    {isStatsLoading ? "..." : stat.value}
                   </h3>
 
                   <p className="mt-2 text-xs text-[#A6958B]">
