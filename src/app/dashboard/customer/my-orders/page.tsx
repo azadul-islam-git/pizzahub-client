@@ -1,88 +1,40 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { authClient } from "@/lib/auth-client";
 import {
   Search,
   ShoppingBag,
   Clock3,
   CheckCircle2,
   XCircle,
-  Ban,
-  MapPin,
   CalendarDays,
   Store,
   Eye,
-  Pizza,
-  PackageCheck,
   X,
+  Ban,
+  MapPin,
 } from "lucide-react";
-import { toast } from "sonner";
 import Image from "next/image";
+import { toast } from "sonner";
 
 type OrderStatus = "Pending" | "Accepted" | "Rejected" | "Cancelled";
 
 interface Order {
-  id: number;
-  itemName: string;
-  itemImage: string;
-  vendorName: string;
+  _id: string;
+  menuItem: {
+    name: string;
+    category: string;
+    price: number;
+    imageUrl: string;
+  };
   vendorEmail: string;
-  quantity: number;
-  price: number;
   deliveryDate: string;
   deliveryAddress: string;
-  requestDate: string;
+  createdAt: string;
   status: OrderStatus;
   message: string;
 }
-
-const initialOrders: Order[] = [
-  {
-    id: 2001,
-    itemName: "Classic Margherita",
-    itemImage:
-      "https://images.unsplash.com/photo-1579751626657-72bc17010498?w=700",
-    vendorName: "Italian Pizza House",
-    vendorEmail: "italianpizza@example.com",
-    quantity: 2,
-    price: 450,
-    deliveryDate: "2026-12-15",
-    deliveryAddress: "House 12, Road 5, Dhanmondi, Dhaka",
-    requestDate: "2026-12-12",
-    status: "Pending",
-    message: "Please make it extra cheesy.",
-  },
-  {
-    id: 2002,
-    itemName: "Pepperoni Feast",
-    itemImage:
-      "https://images.unsplash.com/photo-1628840042765-356cda07504e?w=700",
-    vendorName: "Pizza Corner",
-    vendorEmail: "pizzacorner@example.com",
-    quantity: 1,
-    price: 650,
-    deliveryDate: "2026-12-16",
-    deliveryAddress: "Banani, Road 11, Dhaka",
-    requestDate: "2026-12-11",
-    status: "Accepted",
-    message: "Please call before delivery.",
-  },
-  {
-    id: 2003,
-    itemName: "BBQ Chicken Pizza",
-    itemImage:
-      "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=700",
-    vendorName: "Oven Fresh",
-    vendorEmail: "ovenfresh@example.com",
-    quantity: 1,
-    price: 720,
-    deliveryDate: "2026-12-17",
-    deliveryAddress: "Mirpur 10, Dhaka",
-    requestDate: "2026-12-10",
-    status: "Rejected",
-    message: "No onions, please.",
-  },
-];
 
 const statusStyles: Record<OrderStatus, string> = {
   Pending: "border-amber-200 bg-amber-50 text-amber-700",
@@ -92,18 +44,75 @@ const statusStyles: Record<OrderStatus, string> = {
 };
 
 export default function CustomerMyOrdersPage() {
-  const [orders, setOrders] = useState(initialOrders);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("All Status");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(
+    null,
+  );
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+
+  const { data: session, isPending: sessionLoading } = authClient.useSession();
+
+  useEffect(() => {
+    if (sessionLoading) return;
+
+    const fetchOrders = async () => {
+      try {
+        setLoading(true);
+        setFetchError("");
+
+        if (!session?.user) {
+          setFetchError("Please sign in to view your orders.");
+          return;
+        }
+
+        const { data: tokenData, error: tokenError } = await authClient.token();
+
+        if (tokenError || !tokenData?.token) {
+          throw new Error("Authentication failed. Please sign in again.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/customer/orders`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokenData.token}`,
+            },
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.message || "Failed to retrieve orders.");
+        }
+
+        setOrders(result.orders || []);
+      } catch (error) {
+        setFetchError(
+          error instanceof Error
+            ? error.message
+            : "Something went wrong while retrieving your orders.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchOrders();
+  }, [session, sessionLoading]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
       const searchValue = search.toLowerCase();
 
       const matchesSearch =
-        order.itemName.toLowerCase().includes(searchValue) ||
-        order.vendorName.toLowerCase().includes(searchValue);
+        order.menuItem.name.toLowerCase().includes(searchValue) ||
+        order.vendorEmail.toLowerCase().includes(searchValue);
 
       const matchesStatus =
         selectedStatus === "All Status" || order.status === selectedStatus;
@@ -111,24 +120,6 @@ export default function CustomerMyOrdersPage() {
       return matchesSearch && matchesStatus;
     });
   }, [orders, search, selectedStatus]);
-
-  const cancelOrder = (orderId: number) => {
-    const order = orders.find((item) => item.id === orderId);
-
-    if (!order || order.status !== "Pending") {
-      toast.error("Only pending orders can be cancelled.");
-      return;
-    }
-
-    setOrders((previous) =>
-      previous.map((item) =>
-        item.id === orderId ? { ...item, status: "Cancelled" } : item,
-      ),
-    );
-
-    setSelectedOrder(null);
-    toast.success("Order cancelled successfully.");
-  };
 
   const summary = [
     {
@@ -158,6 +149,55 @@ export default function CustomerMyOrdersPage() {
       color: "bg-red-100 text-red-600",
     },
   ];
+
+  const cancelOrder = async () => {
+    if (!selectedOrder) return;
+
+    try {
+      setCancellingOrderId(selectedOrder._id);
+
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Authentication failed. Please sign in again.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/customer/orders/${selectedOrder._id}/cancel`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Failed to cancel order.");
+      }
+
+      setOrders((prevOrders) =>
+        prevOrders.map((order) =>
+          order._id === selectedOrder._id
+            ? { ...order, status: "Cancelled" }
+            : order,
+        ),
+      );
+
+      setSelectedOrder(null);
+      setShowCancelDialog(false);
+
+      toast.success("Order cancelled successfully.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setCancellingOrderId(null);
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-7">
@@ -251,7 +291,19 @@ export default function CustomerMyOrdersPage() {
           </p>
         </div>
 
-        {filteredOrders.length === 0 ? (
+        {loading ? (
+          <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-[#F0E5DA] bg-white">
+            <div className="size-10 animate-spin rounded-full border-4 border-orange-100 border-t-[#C94B27]" />
+            <p className="mt-4 text-sm font-medium text-[#927D74]">
+              Loading your orders...
+            </p>
+          </div>
+        ) : fetchError ? (
+          <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-red-100 bg-white px-5 text-center">
+            <XCircle size={32} className="text-red-500" />
+            <p className="mt-3 text-sm text-red-600">{fetchError}</p>
+          </div>
+        ) : filteredOrders.length === 0 ? (
           <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-[#EADFD5] bg-white px-5 text-center">
             <div className="flex size-16 items-center justify-center rounded-2xl bg-orange-50 text-[#C94B27]">
               <ShoppingBag size={30} />
@@ -268,14 +320,14 @@ export default function CustomerMyOrdersPage() {
         ) : (
           filteredOrders.map((order) => (
             <article
-              key={order.id}
+              key={order._id}
               className="overflow-hidden rounded-2xl border border-[#F0E5DA] bg-white shadow-sm transition hover:shadow-md"
             >
               <div className="flex flex-col gap-3 border-b border-[#F2E9E1] bg-[#FFFCF9] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-xs text-[#A18D82]">Order ID</p>
                   <h4 className="mt-1 font-semibold text-[#351011]">
-                    #{order.id}
+                    #{order._id}
                   </h4>
                 </div>
 
@@ -287,28 +339,30 @@ export default function CustomerMyOrdersPage() {
                   </span>
 
                   <p className="text-xs text-[#A18D82]">
-                    Requested: {order.requestDate}
+                    Requested:{" "}
+                    {new Date(order.createdAt).toLocaleDateString("en-GB")}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
                 <Image
-                  src={order.itemImage}
-                  alt={order.itemName}
+                  src={order.menuItem.imageUrl}
+                  alt={order.menuItem.name}
                   width={700}
                   height={467}
+                  unoptimized
                   className="h-32 w-full rounded-xl object-cover sm:size-28"
                 />
 
                 <div className="min-w-0 flex-1">
                   <h4 className="font-heading text-xl font-bold text-[#351011]">
-                    {order.itemName}
+                    {order.menuItem.name}
                   </h4>
 
                   <p className="mt-1 flex items-center gap-2 text-sm text-[#927D74]">
                     <Store size={15} className="text-[#C94B27]" />
-                    {order.vendorName}
+                    {order.vendorEmail}
                   </p>
 
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#927D74]">
@@ -316,15 +370,10 @@ export default function CustomerMyOrdersPage() {
                       <CalendarDays size={14} />
                       Delivery: {order.deliveryDate}
                     </span>
-
-                    <span className="flex items-center gap-1.5">
-                      <PackageCheck size={14} />
-                      Quantity: {order.quantity}
-                    </span>
                   </div>
 
                   <p className="mt-3 font-bold text-[#C94B27]">
-                    ৳{order.price * order.quantity}
+                    ৳{order.menuItem.price}
                   </p>
                 </div>
 
@@ -341,7 +390,10 @@ export default function CustomerMyOrdersPage() {
                   {order.status === "Pending" && (
                     <button
                       type="button"
-                      onClick={() => cancelOrder(order.id)}
+                      onClick={() => {
+                        setSelectedOrder(order);
+                        setShowCancelDialog(true);
+                      }}
                       className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 text-xs font-semibold text-red-600 transition hover:bg-red-50 sm:flex-none"
                     >
                       <Ban size={15} />
@@ -371,7 +423,7 @@ export default function CustomerMyOrdersPage() {
             <div className="flex items-center justify-between border-b border-[#F0E5DA] p-5">
               <div>
                 <p className="text-xs text-[#A18D82]">
-                  Order #{selectedOrder.id}
+                  Order #{selectedOrder._id.slice(-8).toUpperCase()}
                 </p>
                 <h3
                   id="order-dialog-title"
@@ -394,24 +446,25 @@ export default function CustomerMyOrdersPage() {
             <div className="space-y-5 p-5">
               <div className="flex items-center gap-4">
                 <Image
-                  src={selectedOrder.itemImage}
-                  alt={selectedOrder.itemName}
+                  src={selectedOrder.menuItem.imageUrl}
+                  alt={selectedOrder.menuItem.name}
                   width={80}
                   height={80}
+                  unoptimized
                   className="size-20 rounded-xl object-cover"
                 />
 
                 <div>
                   <h4 className="font-semibold text-[#351011]">
-                    {selectedOrder.itemName}
+                    {selectedOrder.menuItem.name}
                   </h4>
 
                   <p className="mt-1 text-sm text-[#927D74]">
-                    {selectedOrder.vendorName}
+                    {selectedOrder.vendorEmail}
                   </p>
 
                   <p className="mt-1 font-bold text-[#C94B27]">
-                    ৳{selectedOrder.price * selectedOrder.quantity}
+                    ৳{selectedOrder.menuItem.price}
                   </p>
                 </div>
               </div>
@@ -432,23 +485,20 @@ export default function CustomerMyOrdersPage() {
                   </div>
 
                   <div className="flex justify-between gap-3">
-                    <span className="text-[#927D74]">Quantity</span>
-                    <span className="font-medium text-[#51342D]">
-                      {selectedOrder.quantity}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between gap-3">
                     <span className="text-[#927D74]">Request Date</span>
                     <span className="font-medium text-[#51342D]">
-                      {selectedOrder.requestDate}
+                      {new Date(selectedOrder.createdAt).toLocaleDateString(
+                        "en-GB",
+                      )}
                     </span>
                   </div>
 
                   <div className="flex justify-between gap-3">
                     <span className="text-[#927D74]">Delivery Date</span>
                     <span className="font-medium text-[#51342D]">
-                      {selectedOrder.deliveryDate}
+                      {new Date(
+                        `${selectedOrder.deliveryDate}T00:00:00`,
+                      ).toLocaleDateString("en-GB")}
                     </span>
                   </div>
                 </div>
@@ -478,7 +528,7 @@ export default function CustomerMyOrdersPage() {
               {selectedOrder.status === "Pending" && (
                 <button
                   type="button"
-                  onClick={() => cancelOrder(selectedOrder.id)}
+                  onClick={() => setShowCancelDialog(true)}
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-50 text-sm font-semibold text-red-600 transition hover:bg-red-100"
                 >
                   <Ban size={16} />
@@ -491,8 +541,72 @@ export default function CustomerMyOrdersPage() {
       )}
 
       <p className="text-center text-xs text-[#A18D82]">
-        Preview data only. Order changes are not saved to the database.
+        Your order history is updated directly from your account.
       </p>
+
+      {/* Cancel Confirmation Dialog */}
+      {showCancelDialog && selectedOrder && (
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!cancellingOrderId) setShowCancelDialog(false);
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cancel-dialog-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+              <Ban size={26} />
+            </div>
+
+            <h3
+              id="cancel-dialog-title"
+              className="mt-4 text-center font-heading text-xl font-bold text-[#351011]"
+            >
+              Cancel This Order?
+            </h3>
+
+            <p className="mt-2 text-center text-sm leading-6 text-[#927D74]">
+              Are you sure you want to cancel your order for{" "}
+              <span className="font-semibold text-[#51342D]">
+                {selectedOrder.menuItem.name}
+              </span>
+              ? This action cannot be undone.
+            </p>
+
+            <div className="mt-6 flex gap-3">
+              <button
+                type="button"
+                disabled={!!cancellingOrderId}
+                onClick={() => setShowCancelDialog(false)}
+                className="h-11 flex-1 rounded-xl border border-[#EADFD5] text-sm font-semibold text-[#73584D] transition hover:bg-orange-50 disabled:opacity-50"
+              >
+                Keep Order
+              </button>
+
+              <button
+                type="button"
+                disabled={!!cancellingOrderId}
+                onClick={cancelOrder}
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {cancellingOrderId ? (
+                  <>
+                    <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    Cancelling...
+                  </>
+                ) : (
+                  "Yes, Cancel"
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

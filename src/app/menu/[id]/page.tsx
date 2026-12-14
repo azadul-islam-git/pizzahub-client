@@ -43,6 +43,11 @@ const MenuDetailsPage = () => {
   const [menuItem, setMenuItem] = useState<MenuItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showOrderForm, setShowOrderForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [deliveryDate, setDeliveryDate] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     if (sessionLoading) return;
@@ -98,7 +103,54 @@ const MenuDetailsPage = () => {
   const canOrder = userRole === "customer" && !isOwnItem;
 
   const handleOrder = () => {
-    toast.info("We'll connect the order form in the next step.");
+    setShowOrderForm(true);
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    try {
+      setSubmitting(true);
+
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        toast.error("Authentication failed. Please sign in again.");
+        return;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenData.token}`,
+        },
+        body: JSON.stringify({
+          menuItemId: id,
+          deliveryDate,
+          deliveryAddress,
+          message,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        toast.error(result.message || "Failed to place your order.");
+        return;
+      }
+
+      toast.success("Your order has been placed successfully!");
+
+      setShowOrderForm(false);
+      setDeliveryDate("");
+      setDeliveryAddress("");
+      setMessage("");
+    } catch (error) {
+      toast.error("Something went wrong. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading || sessionLoading) {
@@ -270,13 +322,113 @@ const MenuDetailsPage = () => {
             {/* Order Action */}
             <div className="mt-8">
               {canOrder ? (
-                <button
-                  onClick={handleOrder}
-                  className="flex w-full items-center justify-center gap-3 rounded-full bg-[#B83227] px-7 py-4 font-bold text-white shadow-lg shadow-[#B83227]/20 transition hover:-translate-y-1 hover:bg-[#92251F] hover:shadow-xl"
-                >
-                  <ShoppingBag size={20} />
-                  Order This Pizza
-                </button>
+                <>
+                  {!showOrderForm ? (
+                    <button
+                      onClick={handleOrder}
+                      className="flex w-full items-center justify-center gap-3 rounded-full bg-[#B83227] px-7 py-4 font-bold text-white shadow-lg shadow-[#B83227]/20 transition hover:-translate-y-1 hover:bg-[#92251F] hover:shadow-xl"
+                    >
+                      <ShoppingBag size={20} />
+                      Order This Pizza
+                    </button>
+                  ) : (
+                    <div className="rounded-2xl border border-[#F1E3D5] bg-[#FFF8F0] p-5 sm:p-7">
+                      <div className="mb-6">
+                        <h2 className="font-[var(--font-fraunces)] text-2xl font-bold text-[#711D1D]">
+                          Complete Your Order
+                        </h2>
+                        <p className="mt-2 text-sm leading-6 text-[#806D63]">
+                          Just a few more details before your pizza is on its
+                          way!
+                        </p>
+                      </div>
+
+                      <form onSubmit={handleSubmitOrder} className="space-y-5">
+                        {/* Delivery Date */}
+                        <div>
+                          <label
+                            htmlFor="deliveryDate"
+                            className="mb-2 block text-sm font-semibold text-[#711D1D]"
+                          >
+                            Delivery Date *
+                          </label>
+
+                          <input
+                            id="deliveryDate"
+                            type="date"
+                            required
+                            min={new Date().toLocaleDateString("en-CA")}
+                            value={deliveryDate}
+                            onChange={(e) => setDeliveryDate(e.target.value)}
+                            className="w-full rounded-xl border border-[#EAD9C9] bg-white px-4 py-3 text-sm text-[#711D1D] outline-none transition focus:border-[#B83227] focus:ring-2 focus:ring-[#B83227]/10"
+                          />
+                        </div>
+
+                        {/* Delivery Address */}
+                        <div>
+                          <label
+                            htmlFor="deliveryAddress"
+                            className="mb-2 block text-sm font-semibold text-[#711D1D]"
+                          >
+                            Delivery Address *
+                          </label>
+
+                          <textarea
+                            id="deliveryAddress"
+                            required
+                            rows={3}
+                            placeholder="Enter your complete delivery address..."
+                            value={deliveryAddress}
+                            onChange={(e) => setDeliveryAddress(e.target.value)}
+                            className="w-full resize-none rounded-xl border border-[#EAD9C9] bg-white px-4 py-3 text-sm text-[#711D1D] outline-none transition placeholder:text-[#B5A397] focus:border-[#B83227] focus:ring-2 focus:ring-[#B83227]/10"
+                          />
+                        </div>
+
+                        {/* Additional Message */}
+                        <div>
+                          <label
+                            htmlFor="message"
+                            className="mb-2 block text-sm font-semibold text-[#711D1D]"
+                          >
+                            Special Instructions
+                            <span className="ml-2 font-normal text-[#A58B7B]">
+                              (Optional)
+                            </span>
+                          </label>
+
+                          <textarea
+                            id="message"
+                            rows={3}
+                            placeholder="Any special requests for your order?"
+                            value={message}
+                            onChange={(e) => setMessage(e.target.value)}
+                            className="w-full resize-none rounded-xl border border-[#EAD9C9] bg-white px-4 py-3 text-sm text-[#711D1D] outline-none transition placeholder:text-[#B5A397] focus:border-[#B83227] focus:ring-2 focus:ring-[#B83227]/10"
+                          />
+                        </div>
+
+                        {/* Buttons */}
+                        <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+                          <button
+                            type="submit"
+                            disabled={submitting}
+                            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#B83227] px-6 py-3.5 font-bold text-white transition hover:bg-[#92251F] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {submitting ? "Placing Order..." : "Confirm Order"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => setShowOrderForm(false)}
+                            className="rounded-full border border-[#EAD9C9] bg-white px-6 py-3.5 font-semibold text-[#806D63] transition hover:bg-[#F8EBDD] disabled:opacity-60"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="rounded-2xl border border-[#F1E3D5] bg-[#FFF8F0] p-4 text-center text-sm leading-6 text-[#806D63]">
                   {isOwnItem
