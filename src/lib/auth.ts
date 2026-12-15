@@ -36,6 +36,12 @@ export const auth = betterAuth({
         defaultValue: "free",
         input: false,
       },
+      isBlocked: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
     },
   },
 
@@ -57,8 +63,10 @@ export const auth = betterAuth({
 
       update: {
         before: async (data) => {
-          // Prevent users from changing their own role.
-          if (Object.prototype.hasOwnProperty.call(data, "role")) {
+          if (
+            Object.prototype.hasOwnProperty.call(data, "role") ||
+            Object.prototype.hasOwnProperty.call(data, "isBlocked")
+          ) {
             return false;
           }
 

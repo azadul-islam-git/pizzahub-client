@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import {
   Search,
   Users,
   Store,
   UserRound,
-  ShieldCheck,
   ShieldBan,
   Mail,
   CalendarDays,
@@ -14,91 +14,91 @@ import {
   X,
   UserCheck,
   Filter,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
-import Image from "next/image";
+import { authClient } from "@/lib/auth-client";
 
-type UserRole = "Vendor" | "Customer";
-type UserStatus = "Active" | "Blocked";
+type UserRole = "vendor" | "customer";
 
 interface User {
-  id: number;
+  _id: string;
   name: string;
   email: string;
   role: UserRole;
-  image: string;
-  joinedAt: string;
-  status: UserStatus;
+  image?: string | null;
+  isBlocked: boolean;
+  createdAt: string;
   businessName?: string;
+  subscriptionPlan?: string;
 }
 
-const initialUsers: User[] = [
-  {
-    id: 1,
-    name: "Rahim Ahmed",
-    email: "rahim@example.com",
-    role: "Vendor",
-    image: "https://i.pravatar.cc/150?img=12",
-    joinedAt: "2026-11-20",
-    status: "Active",
-    businessName: "Italian Pizza House",
-  },
-  {
-    id: 2,
-    name: "Nusrat Jahan",
-    email: "nusrat@example.com",
-    role: "Customer",
-    image: "https://i.pravatar.cc/150?img=47",
-    joinedAt: "2026-11-22",
-    status: "Active",
-  },
-  {
-    id: 3,
-    name: "Tanvir Hasan",
-    email: "tanvir@example.com",
-    role: "Vendor",
-    image: "https://i.pravatar.cc/150?img=13",
-    joinedAt: "2026-11-25",
-    status: "Blocked",
-    businessName: "Pizza Corner",
-  },
-  {
-    id: 4,
-    name: "Maliha Rahman",
-    email: "maliha@example.com",
-    role: "Customer",
-    image: "https://i.pravatar.cc/150?img=44",
-    joinedAt: "2026-12-01",
-    status: "Active",
-  },
-  {
-    id: 5,
-    name: "Sabbir Hossain",
-    email: "sabbir@example.com",
-    role: "Vendor",
-    image: "https://i.pravatar.cc/150?img=14",
-    joinedAt: "2026-12-03",
-    status: "Active",
-    businessName: "Oven Fresh",
-  },
-  {
-    id: 6,
-    name: "Ayesha Akter",
-    email: "ayesha@example.com",
-    role: "Customer",
-    image: "https://i.pravatar.cc/150?img=45",
-    joinedAt: "2026-12-05",
-    status: "Active",
-  },
-];
+type RoleFilter = "All Roles" | "vendor" | "customer";
+type StatusFilter = "All Status" | "Active" | "Blocked";
 
 export default function ManageUsersPage() {
-  const [users, setUsers] = useState(initialUsers);
+  const [users, setUsers] = useState<User[]>([]);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("All Roles");
-  const [statusFilter, setStatusFilter] = useState("All Status");
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("All Roles");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("All Status");
 
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+
+  // Fetch users
+  const fetchUsers = useCallback(async () => {
+    try {
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      setLoading(true);
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in to manage users.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/admin/users`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to retrieve users.");
+      }
+
+      setUsers(result.users);
+    } catch (error) {
+      console.error("Manage users error:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while loading users.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void fetchUsers();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchUsers]);
+
+  // Selected user
+  const selectedUser = users.find((user) => user._id === selectedUserId);
+
+  // Search and filters
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
       const searchValue = search.toLowerCase();
@@ -110,43 +110,82 @@ export default function ManageUsersPage() {
       const matchesRole =
         roleFilter === "All Roles" || user.role === roleFilter;
 
+      const status = user.isBlocked ? "Blocked" : "Active";
+
       const matchesStatus =
-        statusFilter === "All Status" || user.status === statusFilter;
+        statusFilter === "All Status" || status === statusFilter;
 
       return matchesSearch && matchesRole && matchesStatus;
     });
   }, [users, search, roleFilter, statusFilter]);
 
-  const toggleUserStatus = (userId: number) => {
-    const user = users.find((item) => item.id === userId);
+  // Block or unblock user
+  const toggleUserStatus = async (user: User) => {
+    const newBlockedStatus = !user.isBlocked;
 
-    if (!user) return;
+    try {
+      setUpdatingUserId(user._id);
 
-    const newStatus: UserStatus =
-      user.status === "Active" ? "Blocked" : "Active";
+      const { data: tokenData, error: tokenError } = await authClient.token();
 
-    setUsers((previous) =>
-      previous.map((item) =>
-        item.id === userId ? { ...item, status: newStatus } : item,
-      ),
-    );
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in to manage users.");
+      }
 
-    if (selectedUser?.id === userId) {
-      setSelectedUser({ ...user, status: newStatus });
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/admin/users/${user._id}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            isBlocked: newBlockedStatus,
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to update user status.");
+      }
+
+      setUsers((previousUsers) =>
+        previousUsers.map((item) =>
+          item._id === user._id
+            ? { ...item, isBlocked: newBlockedStatus }
+            : item,
+        ),
+      );
+
+      toast.success(
+        newBlockedStatus
+          ? "User blocked successfully."
+          : "User unblocked successfully.",
+      );
+    } catch (error) {
+      console.error("Update user status error:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while updating user status.",
+      );
+    } finally {
+      setUpdatingUserId(null);
     }
-
-    toast.success(
-      newStatus === "Blocked"
-        ? "User blocked successfully."
-        : "User unblocked successfully.",
-    );
   };
 
-  const totalVendors = users.filter((user) => user.role === "Vendor").length;
+  // Statistics
+  const totalVendors = users.filter((user) => user.role === "vendor").length;
+
   const totalCustomers = users.filter(
-    (user) => user.role === "Customer",
+    (user) => user.role === "customer",
   ).length;
-  const blockedUsers = users.filter((user) => user.status === "Blocked").length;
+
+  const blockedUsers = users.filter((user) => user.isBlocked).length;
 
   const stats = [
     {
@@ -175,6 +214,18 @@ export default function ManageUsersPage() {
     },
   ];
 
+  const formatDate = (date: string) => {
+    return new Date(date).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  };
+
+  const getUserImage = (user: User) => {
+    return user.image || "/images/default-avatar.png";
+  };
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-7">
       {/* Heading */}
@@ -184,13 +235,27 @@ export default function ManageUsersPage() {
           Platform Management
         </div>
 
-        <h2 className="font-heading text-3xl font-bold text-[#351011]">
-          Manage Users
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-heading text-3xl font-bold text-[#351011]">
+              Manage Users
+            </h2>
 
-        <p className="mt-2 text-sm leading-6 text-[#927D74]">
-          View registered vendors and customers and manage their accounts.
-        </p>
+            <p className="mt-2 text-sm leading-6 text-[#927D74]">
+              View registered vendors and customers and manage their accounts.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={fetchUsers}
+            disabled={loading}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EADFD5] bg-white px-4 text-sm font-semibold text-[#73584D] transition hover:bg-orange-50 disabled:opacity-50"
+          >
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            Refresh
+          </button>
+        </div>
       </section>
 
       {/* Statistics */}
@@ -216,7 +281,11 @@ export default function ManageUsersPage() {
               </div>
 
               <h3 className="mt-3 font-heading text-3xl font-bold text-[#351011]">
-                {stat.value}
+                {loading ? (
+                  <span className="inline-block h-9 w-14 animate-pulse rounded-lg bg-[#F0E5DA]" />
+                ) : (
+                  stat.value
+                )}
               </h3>
             </div>
           );
@@ -238,7 +307,7 @@ export default function ManageUsersPage() {
             </div>
 
             <span className="w-fit rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-[#C94B27]">
-              {filteredUsers.length} users found
+              {loading ? "Loading..." : `${filteredUsers.length} users found`}
             </span>
           </div>
 
@@ -267,18 +336,22 @@ export default function ManageUsersPage() {
 
               <select
                 value={roleFilter}
-                onChange={(event) => setRoleFilter(event.target.value)}
+                onChange={(event) =>
+                  setRoleFilter(event.target.value as RoleFilter)
+                }
                 className="h-12 w-full appearance-none rounded-xl border border-[#EADFD5] bg-[#FFFCF9] pl-10 pr-3 text-sm text-[#6B5147] outline-none focus:border-[#C94B27]"
               >
                 <option value="All Roles">All Roles</option>
-                <option value="Vendor">Vendor</option>
-                <option value="Customer">Customer</option>
+                <option value="vendor">Vendor</option>
+                <option value="customer">Customer</option>
               </select>
             </div>
 
             <select
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) =>
+                setStatusFilter(event.target.value as StatusFilter)
+              }
               className="h-12 rounded-xl border border-[#EADFD5] bg-[#FFFCF9] px-4 text-sm text-[#6B5147] outline-none focus:border-[#C94B27]"
             >
               <option value="All Status">All Status</option>
@@ -302,197 +375,190 @@ export default function ManageUsersPage() {
             </thead>
 
             <tbody className="divide-y divide-[#F2E9E1]">
-              {filteredUsers.map((user) => (
-                <tr key={user.id} className="transition hover:bg-[#FFFCF9]">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <Image
-                        src={user.image}
-                        alt={user.name}
-                        width={44}
-                        height={44}
-                        className="size-11 rounded-full border border-[#F0E5DA] object-cover"
-                      />
+              {!loading &&
+                filteredUsers.map((user) => (
+                  <tr key={user._id} className="transition hover:bg-[#FFFCF9]">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <Image
+                          src={getUserImage(user)}
+                          alt={user.name}
+                          width={44}
+                          height={44}
+                          unoptimized
+                          className="size-11 rounded-full border border-[#F0E5DA] object-cover"
+                        />
 
-                      <div>
-                        <p className="font-semibold text-[#351011]">
-                          {user.name}
-                        </p>
+                        <div>
+                          <p className="font-semibold text-[#351011]">
+                            {user.name}
+                          </p>
 
-                        <p className="mt-0.5 text-xs text-[#A18D82]">
-                          {user.email}
-                        </p>
+                          <p className="mt-0.5 text-xs text-[#A18D82]">
+                            {user.email}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </td>
+                    </td>
 
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                        user.role === "Vendor"
-                          ? "bg-orange-50 text-orange-700"
-                          : "bg-blue-50 text-blue-700"
-                      }`}
-                    >
-                      {user.role === "Vendor" ? (
-                        <Store size={13} />
-                      ) : (
-                        <UserRound size={13} />
-                      )}
-                      {user.role}
-                    </span>
-                  </td>
-
-                  <td className="px-6 py-4 text-sm text-[#73584D]">
-                    {user.joinedAt}
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                        user.status === "Active"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-600"
-                      }`}
-                    >
+                    <td className="px-6 py-4">
                       <span
-                        className={`size-1.5 rounded-full ${
-                          user.status === "Active"
-                            ? "bg-emerald-500"
-                            : "bg-red-500"
-                        }`}
-                      />
-                      {user.status}
-                    </span>
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedUser(user)}
-                        aria-label={`View ${user.name}`}
-                        className="flex size-9 items-center justify-center rounded-lg border border-[#EADFD5] text-[#73584D] transition hover:border-orange-200 hover:bg-orange-50 hover:text-[#C94B27]"
-                      >
-                        <Eye size={16} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => toggleUserStatus(user.id)}
-                        className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
-                          user.status === "Active"
-                            ? "border border-red-200 text-red-600 hover:bg-red-50"
-                            : "border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                          user.role === "vendor"
+                            ? "bg-orange-50 text-orange-700"
+                            : "bg-blue-50 text-blue-700"
                         }`}
                       >
-                        {user.status === "Active" ? (
-                          <>
-                            <ShieldBan size={14} />
-                            Block
-                          </>
+                        {user.role === "vendor" ? (
+                          <Store size={13} />
                         ) : (
-                          <>
-                            <UserCheck size={14} />
-                            Unblock
-                          </>
+                          <UserRound size={13} />
                         )}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {user.role === "vendor" ? "Vendor" : "Customer"}
+                      </span>
+                    </td>
+
+                    <td className="px-6 py-4 text-sm text-[#73584D]">
+                      {formatDate(user.createdAt)}
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <StatusBadge isBlocked={user.isBlocked} />
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUserId(user._id)}
+                          aria-label={`View ${user.name}`}
+                          className="flex size-9 items-center justify-center rounded-lg border border-[#EADFD5] text-[#73584D] transition hover:border-orange-200 hover:bg-orange-50 hover:text-[#C94B27]"
+                        >
+                          <Eye size={16} />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={updatingUserId === user._id}
+                          onClick={() => toggleUserStatus(user)}
+                          className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                            user.isBlocked
+                              ? "border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                              : "border border-red-200 text-red-600 hover:bg-red-50"
+                          }`}
+                        >
+                          {user.isBlocked ? (
+                            <>
+                              <UserCheck size={14} />
+                              Unblock
+                            </>
+                          ) : (
+                            <>
+                              <ShieldBan size={14} />
+                              Block
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
 
         {/* Mobile User Cards */}
         <div className="space-y-3 p-4 md:hidden">
-          {filteredUsers.map((user) => (
-            <div
-              key={user.id}
-              className="rounded-xl border border-[#F0E5DA] p-4"
-            >
-              <div className="flex items-start gap-3">
-                <Image
-                  src={user.image}
-                  alt={user.name}
-                  width={48}
-                  height={48}
-                  className="size-12 rounded-full border border-[#F0E5DA] object-cover"
-                />
+          {!loading &&
+            filteredUsers.map((user) => (
+              <div
+                key={user._id}
+                className="rounded-xl border border-[#F0E5DA] p-4"
+              >
+                <div className="flex items-start gap-3">
+                  <Image
+                    src={getUserImage(user)}
+                    alt={user.name}
+                    width={48}
+                    height={48}
+                    unoptimized
+                    className="size-12 rounded-full border border-[#F0E5DA] object-cover"
+                  />
 
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-[#351011]">
-                    {user.name}
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-[#351011]">
+                      {user.name}
+                    </p>
 
-                  <p className="mt-0.5 break-all text-xs text-[#A18D82]">
-                    {user.email}
-                  </p>
+                    <p className="mt-0.5 break-all text-xs text-[#A18D82]">
+                      {user.email}
+                    </p>
 
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                        user.role === "Vendor"
-                          ? "bg-orange-50 text-orange-700"
-                          : "bg-blue-50 text-blue-700"
-                      }`}
-                    >
-                      {user.role}
-                    </span>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                          user.role === "vendor"
+                            ? "bg-orange-50 text-orange-700"
+                            : "bg-blue-50 text-blue-700"
+                        }`}
+                      >
+                        {user.role === "vendor" ? "Vendor" : "Customer"}
+                      </span>
 
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                        user.status === "Active"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-600"
-                      }`}
-                    >
-                      {user.status}
-                    </span>
+                      <StatusBadge isBlocked={user.isBlocked} />
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="mt-4 flex gap-2 border-t border-[#F2E9E1] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedUser(user)}
-                  className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-[#EADFD5] text-xs font-semibold text-[#73584D] transition hover:bg-orange-50"
-                >
-                  <Eye size={15} />
-                  View Details
-                </button>
+                <div className="mt-4 flex gap-2 border-t border-[#F2E9E1] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserId(user._id)}
+                    className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-[#EADFD5] text-xs font-semibold text-[#73584D] transition hover:bg-orange-50"
+                  >
+                    <Eye size={15} />
+                    View Details
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => toggleUserStatus(user.id)}
-                  className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition ${
-                    user.status === "Active"
-                      ? "border border-red-200 text-red-600 hover:bg-red-50"
-                      : "border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                  }`}
-                >
-                  {user.status === "Active" ? (
-                    <>
-                      <ShieldBan size={15} />
-                      Block
-                    </>
-                  ) : (
-                    <>
-                      <UserCheck size={15} />
-                      Unblock
-                    </>
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    disabled={updatingUserId === user._id}
+                    onClick={() => toggleUserStatus(user)}
+                    className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-lg text-xs font-semibold transition disabled:opacity-50 ${
+                      user.isBlocked
+                        ? "border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                        : "border border-red-200 text-red-600 hover:bg-red-50"
+                    }`}
+                  >
+                    {user.isBlocked ? (
+                      <>
+                        <UserCheck size={15} />
+                        Unblock
+                      </>
+                    ) : (
+                      <>
+                        <ShieldBan size={15} />
+                        Block
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
         </div>
 
+        {/* Loading State */}
+        {loading && (
+          <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
+            <RefreshCw size={28} className="animate-spin text-[#C94B27]" />
+            <p className="mt-4 text-sm text-[#927D74]">
+              Loading platform users...
+            </p>
+          </div>
+        )}
+
         {/* Empty State */}
-        {filteredUsers.length === 0 && (
+        {!loading && filteredUsers.length === 0 && (
           <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-orange-50 text-[#C94B27]">
               <Users size={27} />
@@ -513,7 +579,7 @@ export default function ManageUsersPage() {
       {selectedUser && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-          onClick={() => setSelectedUser(null)}
+          onClick={() => setSelectedUserId(null)}
         >
           <div
             role="dialog"
@@ -533,7 +599,7 @@ export default function ManageUsersPage() {
               <button
                 type="button"
                 aria-label="Close user details"
-                onClick={() => setSelectedUser(null)}
+                onClick={() => setSelectedUserId(null)}
                 className="flex size-9 items-center justify-center rounded-full bg-[#FFF7ED] text-[#73584D] transition hover:bg-orange-100"
               >
                 <X size={18} />
@@ -543,10 +609,11 @@ export default function ManageUsersPage() {
             <div className="p-6">
               <div className="flex flex-col items-center text-center">
                 <Image
-                  src={selectedUser.image}
+                  src={getUserImage(selectedUser)}
                   alt={selectedUser.name}
                   width={96}
                   height={96}
+                  unoptimized
                   className="size-24 rounded-full border-4 border-orange-100 object-cover"
                 />
 
@@ -558,21 +625,13 @@ export default function ManageUsersPage() {
                   {selectedUser.email}
                 </p>
 
-                <span
-                  className={`mt-3 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                    selectedUser.status === "Active"
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-red-50 text-red-600"
-                  }`}
-                >
-                  {selectedUser.status}
-                </span>
+                <StatusBadge isBlocked={selectedUser.isBlocked} />
               </div>
 
               <div className="mt-6 space-y-4 rounded-xl bg-[#FFFAF5] p-4">
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="text-[#927D74]">Account Role</span>
-                  <span className="font-semibold text-[#351011]">
+                  <span className="font-semibold capitalize text-[#351011]">
                     {selectedUser.role}
                   </span>
                 </div>
@@ -586,32 +645,55 @@ export default function ManageUsersPage() {
                   </div>
                 )}
 
+                {selectedUser.subscriptionPlan && (
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-[#927D74]">Subscription</span>
+                    <span className="font-semibold capitalize text-[#351011]">
+                      {selectedUser.subscriptionPlan}
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-[#927D74]">Joined Date</span>
+                  <span className="flex items-center gap-2 text-[#927D74]">
+                    <CalendarDays size={15} />
+                    Joined Date
+                  </span>
                   <span className="font-semibold text-[#351011]">
-                    {selectedUser.joinedAt}
+                    {formatDate(selectedUser.createdAt)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="flex items-center gap-2 text-[#927D74]">
+                    <Mail size={15} />
+                    Email
+                  </span>
+                  <span className="max-w-[60%] break-all text-right font-semibold text-[#351011]">
+                    {selectedUser.email}
                   </span>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => toggleUserStatus(selectedUser.id)}
-                className={`mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition ${
-                  selectedUser.status === "Active"
-                    ? "bg-red-50 text-red-600 hover:bg-red-100"
-                    : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                disabled={updatingUserId === selectedUser._id}
+                onClick={() => toggleUserStatus(selectedUser)}
+                className={`mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition disabled:opacity-50 ${
+                  selectedUser.isBlocked
+                    ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    : "bg-red-50 text-red-600 hover:bg-red-100"
                 }`}
               >
-                {selectedUser.status === "Active" ? (
-                  <>
-                    <ShieldBan size={17} />
-                    Block User
-                  </>
-                ) : (
+                {selectedUser.isBlocked ? (
                   <>
                     <UserCheck size={17} />
                     Unblock User
+                  </>
+                ) : (
+                  <>
+                    <ShieldBan size={17} />
+                    Block User
                   </>
                 )}
               </button>
@@ -621,8 +703,25 @@ export default function ManageUsersPage() {
       )}
 
       <p className="text-center text-xs text-[#A18D82]">
-        Preview data only. User changes are not saved to the database.
+        User information is retrieved from your PizzaHub database.
       </p>
     </div>
+  );
+}
+
+function StatusBadge({ isBlocked }: { isBlocked: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
+        isBlocked ? "bg-red-50 text-red-600" : "bg-emerald-50 text-emerald-700"
+      }`}
+    >
+      <span
+        className={`size-1.5 rounded-full ${
+          isBlocked ? "bg-red-500" : "bg-emerald-500"
+        }`}
+      />
+      {isBlocked ? "Blocked" : "Active"}
+    </span>
   );
 }

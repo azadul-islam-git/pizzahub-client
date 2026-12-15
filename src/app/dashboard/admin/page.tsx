@@ -1,6 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
+import { authClient } from "@/lib/auth-client";
+
 import {
   Users,
   Store,
@@ -17,7 +21,7 @@ import {
 const stats = [
   {
     title: "Total Users",
-    value: "—",
+    key: "totalUsers",
     description: "All registered accounts",
     icon: Users,
     iconBg: "bg-blue-100",
@@ -25,7 +29,7 @@ const stats = [
   },
   {
     title: "Total Vendors",
-    value: "—",
+    key: "totalVendors",
     description: "Restaurant owners",
     icon: Store,
     iconBg: "bg-orange-100",
@@ -33,7 +37,7 @@ const stats = [
   },
   {
     title: "Total Customers",
-    value: "—",
+    key: "totalCustomers",
     description: "Registered customers",
     icon: UserRound,
     iconBg: "bg-violet-100",
@@ -41,7 +45,7 @@ const stats = [
   },
   {
     title: "Total Menu Items",
-    value: "—",
+    key: "totalMenuItems",
     description: "All submitted items",
     icon: Pizza,
     iconBg: "bg-rose-100",
@@ -49,7 +53,7 @@ const stats = [
   },
   {
     title: "Pending Menu Items",
-    value: "—",
+    key: "pendingMenuItems",
     description: "Waiting for approval",
     icon: Clock3,
     iconBg: "bg-amber-100",
@@ -57,13 +61,22 @@ const stats = [
   },
   {
     title: "Transactions",
-    value: "—",
+    key: "totalTransactions",
     description: "Platform transactions",
     icon: Receipt,
     iconBg: "bg-emerald-100",
     iconColor: "text-emerald-600",
   },
-];
+] as const;
+
+type Statistics = {
+  totalUsers: number;
+  totalVendors: number;
+  totalCustomers: number;
+  totalMenuItems: number;
+  pendingMenuItems: number;
+  totalTransactions: number;
+};
 
 const quickActions = [
   {
@@ -93,6 +106,52 @@ const quickActions = [
 ];
 
 export default function AdminDashboardPage() {
+  const [statistics, setStatistics] = useState<Statistics | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchDashboardStats = async () => {
+      try {
+        const { data: tokenData, error: tokenError } = await authClient.token();
+
+        if (tokenError || !tokenData?.token) {
+          throw new Error("Please sign in to access dashboard statistics.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/admin/dashboard-stats`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokenData.token}`,
+            },
+          },
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Failed to retrieve dashboard statistics.",
+          );
+        }
+
+        setStatistics(result.statistics);
+      } catch (error) {
+        console.error("Admin dashboard statistics error:", error);
+
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Something went wrong while loading dashboard statistics.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDashboardStats();
+  }, []);
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
       {/* Welcome Banner */}
@@ -164,6 +223,7 @@ export default function AdminDashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {stats.map((stat) => {
             const Icon = stat.icon;
+            const value = statistics?.[stat.key];
 
             return (
               <div
@@ -189,7 +249,11 @@ export default function AdminDashboardPage() {
                   </p>
 
                   <h4 className="mt-1 font-heading text-3xl font-bold text-[#351011]">
-                    {stat.value}
+                    {loading ? (
+                      <span className="inline-block h-9 w-16 animate-pulse rounded-lg bg-[#F0E5DA]" />
+                    ) : (
+                      (value ?? "—")
+                    )}
                   </h4>
 
                   <p className="mt-2 text-xs text-[#A6958B]">
@@ -269,7 +333,9 @@ export default function AdminDashboardPage() {
       </section>
 
       <p className="text-center text-xs text-[#A18D82]">
-        Platform statistics will appear here once connected to the backend.
+        {loading
+          ? "Loading platform statistics..."
+          : "Platform statistics are updated whenever you open the dashboard."}
       </p>
     </div>
   );
