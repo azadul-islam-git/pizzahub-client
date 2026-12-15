@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { authClient } from "@/lib/auth-client";
 import {
   Search,
   Pizza,
@@ -22,85 +23,17 @@ import Image from "next/image";
 type ItemStatus = "Pending" | "Approved" | "Rejected" | "Inactive";
 
 interface MenuItem {
-  id: number;
+  id: string;
   name: string;
   category: string;
   vendor: string;
+  vendorEmail: string;
   location: string;
   price: number;
   image: string;
   status: ItemStatus;
   description: string;
 }
-
-const initialItems: MenuItem[] = [
-  {
-    id: 1,
-    name: "Classic Margherita",
-    category: "Classic Pizzas",
-    vendor: "Italian Pizza House",
-    location: "Dhanmondi, Dhaka",
-    price: 450,
-    image: "https://images.unsplash.com/photo-1579751626657-72bc17010498?w=700",
-    status: "Pending",
-    description: "Fresh mozzarella, tomato sauce, basil, and olive oil.",
-  },
-  {
-    id: 2,
-    name: "Pepperoni Feast",
-    category: "Meat Lovers",
-    vendor: "Pizza Corner",
-    location: "Uttara, Dhaka",
-    price: 650,
-    image: "https://images.unsplash.com/photo-1628840042765-356cda07504e?w=700",
-    status: "Approved",
-    description: "Loaded with pepperoni, mozzarella, and rich tomato sauce.",
-  },
-  {
-    id: 3,
-    name: "Garden Delight",
-    category: "Vegetarian Pizzas",
-    vendor: "Oven Fresh",
-    location: "Mirpur, Dhaka",
-    price: 520,
-    image: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=700",
-    status: "Pending",
-    description: "A delicious combination of fresh vegetables and cheese.",
-  },
-  {
-    id: 4,
-    name: "BBQ Chicken Pizza",
-    category: "Specialty / Gourmet Pizzas",
-    vendor: "Pizza Corner",
-    location: "Uttara, Dhaka",
-    price: 720,
-    image: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=700",
-    status: "Approved",
-    description: "Smoky BBQ chicken, onions, mozzarella, and herbs.",
-  },
-  {
-    id: 5,
-    name: "Cheese Burst Pizza",
-    category: "Classic Pizzas",
-    vendor: "Italian Pizza House",
-    location: "Dhanmondi, Dhaka",
-    price: 580,
-    image: "https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?w=700",
-    status: "Rejected",
-    description: "Extra cheese with a rich and creamy cheese-filled crust.",
-  },
-  {
-    id: 6,
-    name: "Spicy Chicken Pizza",
-    category: "Meat Lovers",
-    vendor: "Oven Fresh",
-    location: "Mirpur, Dhaka",
-    price: 690,
-    image: "https://images.unsplash.com/photo-1579751626657-72bc17010498?w=700",
-    status: "Inactive",
-    description: "Spicy chicken, jalapenos, onions, and mozzarella.",
-  },
-];
 
 const statusStyles: Record<ItemStatus, string> = {
   Pending: "bg-amber-50 text-amber-700",
@@ -110,11 +43,85 @@ const statusStyles: Record<ItemStatus, string> = {
 };
 
 export default function ManageMenuItemsPage() {
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [categoryFilter, setCategoryFilter] = useState("All Categories");
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
+
+  const fetchMenuItems = async () => {
+    try {
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in to continue.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/admin/menu-items`,
+        {
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to retrieve menu items.");
+      }
+
+      const formattedItems: MenuItem[] = data.menuItems.map(
+        (item: {
+          _id: string;
+          name: string;
+          category: string;
+          vendorName: string;
+          vendorEmail: string;
+          location: string;
+          price: number;
+          imageUrl: string;
+          status: "Pending" | "Approved" | "Rejected";
+          isAvailable: boolean;
+          description: string;
+        }) => ({
+          id: item._id,
+          name: item.name,
+          category: item.category,
+          vendor: item.vendorName,
+          vendorEmail: item.vendorEmail,
+          location: item.location,
+          price: item.price,
+          image: item.imageUrl,
+          status:
+            item.status === "Approved" && !item.isAvailable
+              ? "Inactive"
+              : item.status,
+          description: item.description,
+        }),
+      );
+
+      setItems(formattedItems);
+    } catch (error) {
+      console.error("Fetch menu items error:", error);
+
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const loadMenuItems = async () => {
+      await fetchMenuItems();
+    };
+
+    loadMenuItems();
+  }, []);
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
@@ -135,28 +142,108 @@ export default function ManageMenuItemsPage() {
     });
   }, [items, search, statusFilter, categoryFilter]);
 
-  const updateItemStatus = (id: number, status: ItemStatus) => {
-    setItems((previous) =>
-      previous.map((item) => (item.id === id ? { ...item, status } : item)),
-    );
+  const updateItemStatus = async (id: string, status: ItemStatus) => {
+    try {
+      const { data: tokenData, error: tokenError } = await authClient.token();
 
-    if (selectedItem?.id === id) {
-      setSelectedItem((previous) =>
-        previous ? { ...previous, status } : null,
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in to continue.");
+      }
+
+      const currentItem = items.find((item) => item.id === id);
+
+      if (!currentItem) {
+        throw new Error("Menu item not found.");
+      }
+
+      let requestBody: {
+        status?: string;
+        isAvailable?: boolean;
+      };
+
+      if (currentItem.status === "Pending") {
+        requestBody = { status };
+      } else {
+        requestBody = {
+          isAvailable: status === "Approved",
+        };
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/admin/menu-items/${id}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+          body: JSON.stringify(requestBody),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to update menu item.");
+      }
+
+      setItems((previous) =>
+        previous.map((item) => (item.id === id ? { ...item, status } : item)),
+      );
+
+      if (selectedItem?.id === id) {
+        setSelectedItem((previous) =>
+          previous ? { ...previous, status } : null,
+        );
+      }
+
+      toast.success(`Menu item ${status.toLowerCase()} successfully.`);
+    } catch (error) {
+      console.error("Update menu item error:", error);
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
       );
     }
-
-    toast.success(`Menu item ${status.toLowerCase()} successfully.`);
   };
 
-  const deleteItem = (id: number) => {
-    setItems((previous) => previous.filter((item) => item.id !== id));
+  const deleteItem = async (id: string) => {
+    try {
+      const { data: tokenData, error: tokenError } = await authClient.token();
 
-    if (selectedItem?.id === id) {
-      setSelectedItem(null);
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in to continue.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/admin/menu-items/${id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to delete menu item.");
+      }
+
+      setItems((previous) => previous.filter((item) => item.id !== id));
+
+      if (selectedItem?.id === id) {
+        setSelectedItem(null);
+      }
+
+      toast.success("Menu item deleted successfully.");
+    } catch (error) {
+      console.error("Delete menu item error:", error);
+
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
     }
-
-    toast.success("Menu item deleted successfully.");
   };
 
   const pendingCount = items.filter((item) => item.status === "Pending").length;
@@ -205,6 +292,16 @@ export default function ManageMenuItemsPage() {
     "Sides & Appetizers",
     "Beverages & Desserts",
   ];
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-100 items-center justify-center">
+        <p className="text-sm font-medium text-[#927D74]">
+          Loading menu items...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-7">
@@ -709,7 +806,7 @@ export default function ManageMenuItemsPage() {
       )}
 
       <p className="text-center text-xs text-[#A18D82]">
-        Preview data only. Changes are not saved to the database.
+        Menu item information is synced with the PizzaHub database.
       </p>
     </div>
   );
