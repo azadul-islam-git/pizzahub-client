@@ -1,65 +1,75 @@
-# 🍕 PizzaHub
+# 🍕 PizzaHub — Pizza Ordering & Delivery Platform
 
-**PizzaHub** is a full-stack pizza ordering and delivery platform that connects customers with restaurants. Customers can explore available pizzas, place orders, and track their order status, while vendors can manage their restaurants, menu items, and customer orders.
+PizzaHub is a pizza ordering and delivery platform where customers can discover restaurants, explore pizza menus, and place orders. Vendors can manage their restaurant profiles, publish menu items, and handle customer orders, while administrators manage users, menu approvals, and platform transactions.
 
-The platform also includes an admin dashboard for managing users, menu items, and payment transactions.
+🌐 **Live Website:** https://pizzahub-client-black.vercel.app/
 
 ## ✨ Features
 
 ### 👤 Authentication
 
-- Customer and vendor registration.
-- Email and password authentication.
-- Google OAuth authentication.
-- Role-based access control.
-- Protected dashboards and API routes.
-- Blocked-user access protection.
+- Sign up and sign in using email and password.
+- Google authentication.
+- Separate account roles for Customers and Vendors.
+- Role-based dashboards and protected routes.
+- Secure authentication and server-side role verification.
+- Blocked users cannot access protected platform features.
 
 ### 🍕 Customer Features
 
-- Browse approved and available pizza items.
-- Search and filter menu items.
-- Filter by category and location.
-- Sort items by price.
-- View detailed menu item information.
-- Place orders with delivery details.
+- Browse approved and available menu items without signing in.
+- Search and filter menu items by name, category, and location.
+- View detailed menu item information and restaurant details.
+- Place orders with a delivery date, address, and optional message.
 - Track order status.
+- View order history and order details.
 - Cancel pending orders.
+- Customer dashboard with order statistics.
 - Manage profile information.
 
 ### 🏪 Vendor Features
 
-- Manage restaurant profile.
-- Add, edit, and delete menu items.
-- Upload menu item images using ImgBB.
-- Manage menu item availability.
+- Create and manage restaurant profiles.
+- Add menu items with image uploads.
+- Update, delete, and manage menu item availability.
+- Track menu item approval status.
 - View and manage customer orders.
-- Accept or reject orders.
-- View dashboard statistics.
-- Upgrade to Premium through Stripe.
-- Access unlimited active menu items with Premium.
+- Accept or reject pending orders.
+- Vendor dashboard with menu and order statistics.
+- Manage subscription plans.
+- Upgrade to Premium for unlimited active menu items, a Premium badge, and featured menu placement.
 
-### 🛡️ Admin Features
+### 🛠️ Admin Features
 
-- View dashboard statistics.
-- Manage customers and vendors.
+- Admin dashboard with platform statistics.
+- View and manage registered users.
+- Search users and filter by role.
 - Block and unblock users.
+- Review and manage menu items.
 - Approve or reject menu items.
 - Manage menu item availability.
-- Delete menu items.
-- View payment transactions.
+- View platform transactions.
 
-### 💳 Payment System
+### 💳 Premium Payment
 
-- Stripe Checkout integration.
-- One-time $10 Premium upgrade.
+- One-time $10 USD Premium upgrade.
+- Secure Stripe Checkout integration.
 - Stripe webhook verification.
-- Automatic Premium activation after successful payment.
-- Transaction records stored in MongoDB.
+- Premium access is activated only after successful payment verification.
 
-## 🛠️ Technologies Used
+### 🏠 Homepage & UI
 
-### Frontend
+- Responsive pizza-themed homepage.
+- Featured menu items.
+- Pizza categories.
+- Why Choose PizzaHub section.
+- Pizza Lovers' Tips section.
+- Smooth animations using Motion.
+- Responsive layouts for desktop, tablet, and mobile devices.
+
+## 🧰 Technology Stack
+
+**Frontend**
 
 - Next.js
 - React
@@ -69,173 +79,132 @@ The platform also includes an admin dashboard for managing users, menu items, an
 - Motion
 - Lucide React
 - Sonner
+- Better Auth
 
-### Backend
+**Backend**
 
 - Node.js
 - Express.js
 - MongoDB
-- Better Auth
-- JWT
-- Multer
-- ImgBB API
+- Better Auth JWT verification
 - Stripe
+- ImgBB image hosting
 
-## 📁 Project Structure
-
-The project has two separate applications:
-
-- `pizzahub-client` — Next.js frontend.
-- `pizzahub-server` — Express.js backend.
-
-## ⚙️ Installation and Setup
+## 🚀 Run Locally
 
 ### Prerequisites
 
-Make sure you have installed:
-
 - Node.js
 - npm
-- MongoDB
-- Git
+- MongoDB database
+- Google OAuth credentials
+- ImgBB API key
+- Stripe account (for payment functionality)
 
-You will also need accounts or API credentials for Better Auth, Google OAuth, ImgBB, and Stripe.
-
-### 1. Clone the repositories
-
-**Frontend:**
+### 1. Clone the frontend repository
 
 ```bash
-git clone YOUR_CLIENT_REPOSITORY_URL
+git clone FRONTEND_REPOSITORY_URL
 cd pizzahub-client
-npm install
 ```
 
-**Backend:**
+### 2. Install dependencies
 
 ```bash
-git clone YOUR_SERVER_REPOSITORY_URL
-cd pizzahub-server
 npm install
 ```
 
-### 2. Configure environment variables
+### 3. Configure environment variables
 
-Create a `.env.local` file in the frontend project and a `.env` file in the backend project.
-
-**Frontend (`.env.local`):**
+Create a `.env` file in the frontend root directory.
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
-BETTER_AUTH_SECRET=your_better_auth_secret
-BETTER_AUTH_URL=http://localhost:3000
-GOOGLE_CLIENT_ID=your_google_client_id
-GOOGLE_CLIENT_SECRET=your_google_client_secret
 ```
 
-**Backend (`.env`):**
+Add the Better Auth and Google OAuth environment variables required by your authentication configuration.
 
-```env
-PORT=5000
-BETTER_AUTH_DB_URI=your_mongodb_connection_string
-BETTER_AUTH_URL=http://localhost:3000
-STRIPE_SECRET_KEY=your_stripe_secret_key
-STRIPE_WEBHOOK_SECRET=your_stripe_webhook_secret
-STRIPE_PRICE_ID=your_stripe_price_id
-IMGBB_API_KEY=your_imgbb_api_key
-```
-
-Use your actual environment variable names from your project configuration. Never commit `.env` or `.env.local` files or expose secret keys publicly.
-
-### 3. Run the applications
-
-**Start the backend:**
+### 4. Start the frontend
 
 ```bash
 npm run dev
 ```
 
-**Start the frontend:**
+Open http://localhost:3000 in your browser.
+
+### 5. Run the backend
+
+The backend is maintained separately. Configure its environment variables, install its dependencies, and start the Express server.
 
 ```bash
+npm install
 npm run dev
 ```
 
-Open your browser:
+The backend runs on port `5000` by default.
 
-- Frontend: http://localhost:3000
-- Backend: http://localhost:5000
+## 🔐 Environment Variables
 
-## 🔐 Authentication and Authorization
+Never commit environment files or expose secret keys in your repository.
 
-PizzaHub uses Better Auth for authentication and JWT for securing backend API requests.
+**Frontend**
 
-1. Users register or sign in through Better Auth.
-2. After authentication, the frontend obtains a JWT.
-3. The frontend sends the token in the `Authorization` header.
-4. The backend verifies the JWT using Better Auth's JWKS endpoint.
-5. The backend checks the user's role and account status.
-6. Protected endpoints allow or reject requests based on authentication, role, and resource ownership.
+- `NEXT_PUBLIC_API_URL`
+- Better Auth configuration variables used by the project
+- Google OAuth configuration variables used by the project
 
-Example request:
+**Backend**
 
-```http
-Authorization: Bearer YOUR_JWT_TOKEN
-```
+- `DB_USER`
+- `DB_PASSWORD`
+- `IMGBB_API_KEY`
+- `BETTER_AUTH_URL`
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `STRIPE_PRICE_ID`
+- `CLIENT_URL`
+- `PORT` (optional)
 
-## 🌐 API Overview
+Use your own credentials and configure the production values in your deployment environment.
 
-The backend provides REST API endpoints for authentication-protected and public application features.
+## 💳 Payment Information
 
-| Feature                        | Endpoint                                   |
-| ------------------------------ | ------------------------------------------ |
-| Browse menu items              | `GET /api/menu-items`                      |
-| Get menu item details          | `GET /api/menu-items/:id`                  |
-| Create an order                | `POST /api/orders`                         |
-| Get customer orders            | `GET /api/customer/orders`                 |
-| Cancel an order                | `PATCH /api/customer/orders/:id/cancel`    |
-| Get vendor menu items          | `GET /api/vendor/menu-items`               |
-| Get vendor orders              | `GET /api/vendor/orders`                   |
-| Get vendor subscription        | `GET /api/vendor/subscription`             |
-| Create Stripe Checkout Session | `POST /api/vendor/create-checkout-session` |
-| Stripe webhook                 | `POST /api/stripe/webhook`                 |
+PizzaHub uses Stripe Checkout for a one-time Premium upgrade payment of **$10 USD**.
 
-### Menu API Query Parameters
-
-The menu endpoint supports searching, filtering, and sorting.
-
-Examples:
-
-```text
-/api/menu-items?search=pepperoni
-/api/menu-items?category=Vegetarian
-/api/menu-items?location=Dhaka
-/api/menu-items?sort=asc
-/api/menu-items?sort=desc
-```
-
-Only approved and available menu items are displayed publicly.
-
-## 💰 Premium Subscription
-
-Vendors can upgrade their accounts to Premium with a one-time $10 payment through Stripe.
-
-Premium vendors receive:
+Premium features include:
 
 - Unlimited active menu items.
-- Premium account status.
-- Premium badge.
-- Priority placement in featured menu sections.
+- Premium vendor badge.
+- Featured menu placement.
 
-The backend verifies Stripe webhook signatures before activating Premium status and recording successful transactions.
+The backend verifies Stripe webhook events before activating Premium access.
 
-## 🚀 Deployment
+## 📁 Project Structure
 
-- **Frontend Live URL:** YOUR_FRONTEND_DEPLOYMENT_URL
-- **Backend Live URL:** YOUR_BACKEND_DEPLOYMENT_URL
-- **Frontend Repository:** YOUR_CLIENT_REPOSITORY_URL
-- **Backend Repository:** YOUR_SERVER_REPOSITORY_URL
+The project is maintained in two separate applications:
 
-## 👨‍💻 Author
+```text
+PizzaHub/
+├── pizzahub-client/
+│   ├── public/
+│   ├── src/
+│   │   ├── app/
+│   │   ├── components/
+│   │   └── lib/
+│   └── package.json
+│
+└── pizzahub-server/
+    ├── index.js
+    ├── package.json
+    └── ...
+```
 
-Developed as a full-stack web development project.
+## 🌐 Live Demo
+
+Visit PizzaHub:
+
+**https://pizzahub-client-black.vercel.app/**
+
+---
+
+Made with ❤️ for pizza lovers.
