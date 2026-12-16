@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Image from "next/image";
+import { useEffect, useMemo, useState } from "react";
+import { authClient } from "@/lib/auth-client";
+import { toast } from "sonner";
 import {
   Search,
   Receipt,
@@ -10,7 +11,6 @@ import {
   CircleCheck,
   CircleX,
   Clock3,
-  ArrowDownToLine,
   Eye,
   X,
   ShieldCheck,
@@ -24,7 +24,6 @@ interface Transaction {
   id: string;
   vendor: string;
   email: string;
-  image: string;
   plan: Plan;
   amount: number;
   currency: string;
@@ -33,69 +32,6 @@ interface Transaction {
   stripeSessionId: string;
 }
 
-const initialTransactions: Transaction[] = [
-  {
-    id: "TXN-1001",
-    vendor: "Italian Pizza House",
-    email: "italian@example.com",
-    image: "https://i.pravatar.cc/150?img=12",
-    plan: "Premium",
-    amount: 1500,
-    currency: "BDT",
-    status: "Completed",
-    date: "2026-12-02",
-    stripeSessionId: "cs_test_1001",
-  },
-  {
-    id: "TXN-1002",
-    vendor: "Pizza Corner",
-    email: "corner@example.com",
-    image: "https://i.pravatar.cc/150?img=13",
-    plan: "Premium",
-    amount: 1500,
-    currency: "BDT",
-    status: "Pending",
-    date: "2026-12-04",
-    stripeSessionId: "cs_test_1002",
-  },
-  {
-    id: "TXN-1003",
-    vendor: "Oven Fresh",
-    email: "oven@example.com",
-    image: "https://i.pravatar.cc/150?img=14",
-    plan: "Premium",
-    amount: 1500,
-    currency: "BDT",
-    status: "Failed",
-    date: "2026-12-05",
-    stripeSessionId: "cs_test_1003",
-  },
-  {
-    id: "TXN-1004",
-    vendor: "Pizza Paradise",
-    email: "paradise@example.com",
-    image: "https://i.pravatar.cc/150?img=15",
-    plan: "Premium",
-    amount: 1500,
-    currency: "BDT",
-    status: "Completed",
-    date: "2026-12-07",
-    stripeSessionId: "cs_test_1004",
-  },
-  {
-    id: "TXN-1005",
-    vendor: "The Pizza Lab",
-    email: "lab@example.com",
-    image: "https://i.pravatar.cc/150?img=16",
-    plan: "Premium",
-    amount: 1500,
-    currency: "BDT",
-    status: "Pending",
-    date: "2026-12-09",
-    stripeSessionId: "cs_test_1005",
-  },
-];
-
 const statusStyles: Record<PaymentStatus, string> = {
   Completed: "bg-emerald-50 text-emerald-700",
   Pending: "bg-amber-50 text-amber-700",
@@ -103,11 +39,84 @@ const statusStyles: Record<PaymentStatus, string> = {
 };
 
 export default function TransactionsPage() {
-  const [transactions] = useState(initialTransactions);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
+
+  useEffect(() => {
+    const fetchTransactions = async () => {
+      try {
+        const { data: tokenData, error: tokenError } = await authClient.token();
+
+        if (tokenError || !tokenData?.token) {
+          throw new Error("Authentication failed. Please sign in again.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/admin/transactions`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokenData.token}`,
+            },
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to retrieve transactions.");
+        }
+
+        const formattedTransactions: Transaction[] = data.transactions.map(
+          (transaction: {
+            _id: string;
+            vendorName: string;
+            vendorEmail: string;
+            plan: string;
+            amount: number;
+            currency: string;
+            status: string;
+            createdAt: string;
+            stripeSessionId: string;
+          }) => ({
+            id: transaction._id,
+            vendor: transaction.vendorName || "Unknown Vendor",
+            email: transaction.vendorEmail || "No email",
+            plan: transaction.plan === "premium" ? "Premium" : "Free",
+            amount: Number(transaction.amount),
+            currency: transaction.currency.toUpperCase(),
+            status:
+              transaction.status === "paid"
+                ? "Completed"
+                : transaction.status === "pending"
+                  ? "Pending"
+                  : "Failed",
+            date: new Date(transaction.createdAt).toLocaleDateString("en-US", {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            }),
+            stripeSessionId: transaction.stripeSessionId,
+          }),
+        );
+
+        setTransactions(formattedTransactions);
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to load transactions.",
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchTransactions();
+  }, []);
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter((transaction) => {
@@ -170,7 +179,7 @@ export default function TransactionsPage() {
   ];
 
   const formatAmount = (amount: number, currency: string) => {
-    return new Intl.NumberFormat("en-BD", {
+    return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency,
       maximumFractionDigits: 0,
@@ -204,7 +213,7 @@ export default function TransactionsPage() {
           </div>
 
           <h3 className="mt-3 font-heading text-3xl font-bold sm:text-4xl">
-            {formatAmount(totalRevenue, "BDT")}
+            {formatAmount(totalRevenue, "USD")}
           </h3>
 
           <p className="mt-2 text-sm text-white/65">
@@ -326,14 +335,9 @@ export default function TransactionsPage() {
                 >
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
-                      <Image
-                        src={transaction.image}
-                        alt={transaction.vendor}
-                        width={44}
-                        height={44}
-                        unoptimized
-                        className="size-11 rounded-full border border-[#F0E5DA] object-cover"
-                      />
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#F0E5DA] bg-orange-50 text-[#C94B27]">
+                        <Store size={20} />
+                      </div>
 
                       <div>
                         <p className="font-semibold text-[#351011]">
@@ -401,14 +405,9 @@ export default function TransactionsPage() {
               className="rounded-xl border border-[#F0E5DA] p-4"
             >
               <div className="flex items-center gap-3">
-                <Image
-                  src={transaction.image}
-                  alt={transaction.vendor}
-                  width={48}
-                  height={48}
-                  unoptimized
-                  className="size-12 rounded-full object-cover"
-                />
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-orange-50 text-[#C94B27]">
+                  <Store size={21} />
+                </div>
 
                 <div className="min-w-0 flex-1">
                   <h4 className="truncate font-semibold text-[#351011]">
@@ -463,7 +462,11 @@ export default function TransactionsPage() {
           ))}
         </div>
 
-        {filteredTransactions.length === 0 && (
+        {isLoading ? (
+          <div className="py-16 text-center text-sm text-[#927D74]">
+            Loading transactions...
+          </div>
+        ) : filteredTransactions.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
             <div className="flex size-14 items-center justify-center rounded-2xl bg-orange-50 text-[#C94B27]">
               <Receipt size={27} />
@@ -477,7 +480,7 @@ export default function TransactionsPage() {
               Try another search term or change your status filter.
             </p>
           </div>
-        )}
+        ) : null}
       </section>
 
       {/* Read-only Notice */}
@@ -602,10 +605,6 @@ export default function TransactionsPage() {
           </div>
         </div>
       )}
-
-      <p className="text-center text-xs text-[#A18D82]">
-        Preview data only. Transactions will load from the database later.
-      </p>
     </div>
   );
 }

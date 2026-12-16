@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { authClient } from "@/lib/auth-client";
+
 import {
   Check,
   Crown,
@@ -10,7 +13,6 @@ import {
   Star,
   ArrowRight,
 } from "lucide-react";
-import Link from "next/link";
 import { toast } from "sonner";
 
 const plans = [
@@ -30,8 +32,8 @@ const plans = [
   {
     name: "Premium",
     subtitle: "More room to grow your restaurant.",
-    price: "Premium",
-    period: "Upgrade plan",
+    price: "$10",
+    period: "One-time payment",
     icon: Crown,
     featured: true,
     features: [
@@ -45,8 +47,92 @@ const plans = [
 ];
 
 export default function VendorSubscriptionPage() {
-  const handleUpgrade = () => {
-    toast.info("Premium subscription activation will be connected later.");
+  const [isUpgrading, setIsUpgrading] = useState(false);
+  const [subscriptionPlan, setSubscriptionPlan] = useState<"free" | "premium">(
+    "free",
+  );
+
+  const [isLoadingPlan, setIsLoadingPlan] = useState(true);
+
+  useEffect(() => {
+    const fetchSubscription = async () => {
+      try {
+        const { data: tokenData, error: tokenError } = await authClient.token();
+
+        if (tokenError || !tokenData?.token) {
+          throw new Error("Authentication failed.");
+        }
+
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/vendor/subscription`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokenData.token}`,
+            },
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to load subscription.");
+        }
+
+        setSubscriptionPlan(
+          data.subscriptionPlan === "premium" ? "premium" : "free",
+        );
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to load subscription.",
+        );
+      } finally {
+        setIsLoadingPlan(false);
+      }
+    };
+
+    fetchSubscription();
+  }, []);
+
+  const handleUpgrade = async () => {
+    try {
+      setIsUpgrading(true);
+
+      const { data: tokenData, error: tokenError } = await authClient.token();
+
+      if (tokenError || !tokenData?.token) {
+        throw new Error("Please sign in again to continue.");
+      }
+
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/api/vendor/create-checkout-session`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokenData.token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to create checkout session.");
+      }
+
+      if (!data.checkoutUrl) {
+        throw new Error("Checkout URL was not returned.");
+      }
+
+      window.location.href = data.checkoutUrl;
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+
+      setIsUpgrading(false);
+    }
   };
 
   return (
@@ -80,13 +166,36 @@ export default function VendorSubscriptionPage() {
             </div>
 
             <h3 className="mt-4 font-heading text-3xl font-bold">
-              Your Current Plan
+              {isLoadingPlan
+                ? "Loading Your Plan..."
+                : subscriptionPlan === "premium"
+                  ? "Premium Plan"
+                  : "Free Plan"}
             </h3>
 
             <p className="mt-2 max-w-lg text-sm leading-6 text-white/75">
-              Your active subscription information will appear here once
-              subscription data is connected.
+              {isLoadingPlan
+                ? "Please wait while we retrieve your subscription information."
+                : subscriptionPlan === "premium"
+                  ? "You're enjoying PizzaHub Premium with unlimited active menu items and all Premium benefits."
+                  : "You're currently using the Free plan, with access to up to 3 active menu items. Upgrade anytime to unlock more benefits."}
             </p>
+
+            {!isLoadingPlan && (
+              <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-orange-100">
+                {subscriptionPlan === "premium" ? (
+                  <>
+                    <Crown size={14} />
+                    PREMIUM MEMBER
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={14} />
+                    FREE MEMBER
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex size-20 shrink-0 items-center justify-center rounded-3xl border border-white/20 bg-white/10">
@@ -178,11 +287,14 @@ export default function VendorSubscriptionPage() {
                   <button
                     type="button"
                     onClick={handleUpgrade}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#A92F26] to-[#D34B29] text-sm font-bold text-white shadow-md shadow-red-950/10 transition hover:brightness-110"
+                    disabled={isUpgrading}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#A92F26] to-[#D34B29] text-sm font-bold text-white shadow-md shadow-red-950/10 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     <Zap size={17} />
-                    Upgrade to Premium
-                    <ArrowRight size={16} />
+                    {isUpgrading
+                      ? "Redirecting to Stripe..."
+                      : "Upgrade to Premium"}
+                    {!isUpgrading && <ArrowRight size={16} />}
                   </button>
                 ) : (
                   <div className="flex h-12 items-center justify-center rounded-xl border border-[#EADFD5] bg-[#FFFAF5] text-sm font-semibold text-[#927D74]">
