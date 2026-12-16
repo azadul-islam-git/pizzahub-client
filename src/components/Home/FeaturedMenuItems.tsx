@@ -93,7 +93,7 @@ export default function FeaturedMenuItems() {
 
   return (
     <section className="bg-[#FFF9F1] py-20">
-      <div className="mx-auto max-w-350 px-5">
+      <div className="mx-auto max-w-7xl px-5">
         {/* Section Heading */}
         <motion.div
           initial={{ opacity: 0, y: 25 }}

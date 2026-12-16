@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   MapPin,
@@ -33,6 +33,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 const BrowseMenuPage = () => {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { data: session, isPending: sessionLoading } = authClient.useSession();
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -40,7 +41,7 @@ const BrowseMenuPage = () => {
   const [error, setError] = useState("");
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const selectedCategory = searchParams.get("category") || "All";
   const [selectedLocation, setSelectedLocation] = useState("All");
   const [sortOrder, setSortOrder] = useState("default");
 
@@ -143,9 +144,9 @@ const BrowseMenuPage = () => {
 
   const resetFilters = () => {
     setSearchTerm("");
-    setSelectedCategory("All");
     setSelectedLocation("All");
     setSortOrder("default");
+    router.replace("/menu");
   };
 
   const handleViewDetails = (id: string) => {
@@ -208,7 +209,15 @@ const BrowseMenuPage = () => {
             {/* Category */}
             <select
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+
+                if (value === "All") {
+                  router.replace("/menu");
+                } else {
+                  router.replace(`/menu?category=${encodeURIComponent(value)}`);
+                }
+              }}
               className="h-12 w-full rounded-xl border border-[#EADFD5] bg-[#FFFCF8] px-4 text-sm text-[#5F4840] outline-none focus:border-[#C94B27]"
             >
               {categories.map((category) => (

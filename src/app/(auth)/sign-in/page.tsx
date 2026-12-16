@@ -27,22 +27,23 @@ const SignInPage = () => {
   const redirectByRole = (role: string | undefined) => {
     switch (role) {
       case "vendor":
-        router.replace("dashboard/vendor");
+        router.replace("/dashboard/vendor");
         break;
 
       case "admin":
-        router.replace("dashboard/admin");
+        router.replace("/dashboard/admin");
         break;
 
       case "customer":
       default:
-        router.replace("dashboard/customer");
+        router.replace("/dashboard/customer");
         break;
     }
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isLoading || isGoogleLoading) return;
 
     const formData = new FormData(e.currentTarget);
     const email = String(formData.get("email") || "").trim();
@@ -93,10 +94,17 @@ const SignInPage = () => {
     try {
       setIsGoogleLoading(true);
 
-      await authClient.signIn.social({
+      const { error } = await authClient.signIn.social({
         provider: "google",
         callbackURL: "/auth/redirect",
       });
+
+      if (error) {
+        toast.error(
+          error.message || "Google sign-in failed. Please try again.",
+        );
+        setIsGoogleLoading(false);
+      }
     } catch {
       toast.error("Google sign-in failed. Please try again.");
       setIsGoogleLoading(false);

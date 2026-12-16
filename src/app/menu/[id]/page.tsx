@@ -14,6 +14,13 @@ import {
   Utensils,
   AlertCircle,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
@@ -33,6 +40,16 @@ interface MenuItem {
   status: string;
   isAvailable: boolean;
 }
+
+const getTodayDateString = () => {
+  const today = new Date();
+
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
 
 const MenuDetailsPage = () => {
   const params = useParams<{ id: string }>();
@@ -108,6 +125,32 @@ const MenuDetailsPage = () => {
 
   const handleSubmitOrder = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if (submitting) return;
+
+    if (!deliveryDate) {
+      toast.error("Please select a delivery date.");
+      return;
+    }
+
+    if (!deliveryAddress.trim()) {
+      toast.error("Please enter your delivery address.");
+      return;
+    }
+
+    if (deliveryAddress.trim().length < 10) {
+      toast.error("Please enter a complete delivery address.");
+      return;
+    }
+
+    const selectedDate = new Date(`${deliveryDate}T00:00:00`);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (Number.isNaN(selectedDate.getTime()) || selectedDate < today) {
+      toast.error("Please select a valid delivery date.");
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -219,10 +262,10 @@ const MenuDetailsPage = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="grid overflow-hidden rounded-[2rem] border border-[#F1E3D5] bg-white shadow-[0_20px_60px_rgba(113,29,29,0.08)] lg:grid-cols-2"
+          className="grid items-start overflow-hidden rounded-[2rem] border border-[#F1E3D5] bg-white shadow-[0_20px_60px_rgba(113,29,29,0.08)] lg:grid-cols-2"
         >
           {/* Product Image */}
-          <div className="relative min-h-80 bg-[#F8EBDD] sm:min-h-120 lg:min-h-155">
+          <div className="relative h-80 bg-[#F8EBDD] sm:h-120 lg:h-155">
             {menuItem.imageUrl ? (
               <Image
                 src={menuItem.imageUrl}
@@ -323,27 +366,38 @@ const MenuDetailsPage = () => {
             <div className="mt-8">
               {canOrder ? (
                 <>
-                  {!showOrderForm ? (
-                    <button
-                      onClick={handleOrder}
-                      className="flex w-full items-center justify-center gap-3 rounded-full bg-[#B83227] px-7 py-4 font-bold text-white shadow-lg shadow-[#B83227]/20 transition hover:-translate-y-1 hover:bg-[#92251F] hover:shadow-xl"
-                    >
-                      <ShoppingBag size={20} />
-                      Order This Pizza
-                    </button>
-                  ) : (
-                    <div className="rounded-2xl border border-[#F1E3D5] bg-[#FFF8F0] p-5 sm:p-7">
-                      <div className="mb-6">
-                        <h2 className="font-(--font-fraunces) text-2xl text-[#711D1D]">
+                  <button
+                    onClick={handleOrder}
+                    className="flex w-full items-center justify-center gap-3 rounded-full bg-[#B83227] px-7 py-4 font-bold text-white shadow-lg shadow-[#B83227]/20 transition hover:-translate-y-1 hover:bg-[#92251F] hover:shadow-xl"
+                  >
+                    <ShoppingBag size={20} />
+                    Order This Pizza
+                  </button>
+
+                  <Dialog
+                    open={showOrderForm}
+                    onOpenChange={(open) => {
+                      if (!submitting) {
+                        setShowOrderForm(open);
+                      }
+                    }}
+                  >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto border-[#F1E3D5] bg-[#FFF9F2] sm:max-w-lg">
+                      <DialogHeader>
+                        <DialogTitle className="font-(--font-fraunces) text-2xl text-[#711D1D]">
                           Complete Your Order
-                        </h2>
-                        <p className="mt-2 text-sm leading-6 text-[#806D63]">
+                        </DialogTitle>
+
+                        <DialogDescription className="text-sm leading-6 text-[#806D63]">
                           Just a few more details before your pizza is on its
                           way!
-                        </p>
-                      </div>
+                        </DialogDescription>
+                      </DialogHeader>
 
-                      <form onSubmit={handleSubmitOrder} className="space-y-5">
+                      <form
+                        onSubmit={handleSubmitOrder}
+                        className="space-y-5 pt-3"
+                      >
                         {/* Delivery Date */}
                         <div>
                           <label
@@ -357,7 +411,7 @@ const MenuDetailsPage = () => {
                             id="deliveryDate"
                             type="date"
                             required
-                            min={new Date().toLocaleDateString("en-CA")}
+                            min={getTodayDateString()}
                             value={deliveryDate}
                             onChange={(e) => setDeliveryDate(e.target.value)}
                             className="w-full rounded-xl border border-[#EAD9C9] bg-white px-4 py-3 text-sm text-[#711D1D] outline-none transition focus:border-[#B83227] focus:ring-2 focus:ring-[#B83227]/10"
@@ -384,7 +438,7 @@ const MenuDetailsPage = () => {
                           />
                         </div>
 
-                        {/* Additional Message */}
+                        {/* Special Instructions */}
                         <div>
                           <label
                             htmlFor="message"
@@ -426,8 +480,8 @@ const MenuDetailsPage = () => {
                           </button>
                         </div>
                       </form>
-                    </div>
-                  )}
+                    </DialogContent>
+                  </Dialog>
                 </>
               ) : (
                 <div className="rounded-2xl border border-[#F1E3D5] bg-[#FFF8F0] p-4 text-center text-sm leading-6 text-[#806D63]">

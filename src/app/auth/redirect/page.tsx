@@ -13,14 +13,14 @@ const AuthRedirectPage = async () => {
 
   switch (session.user.role) {
     case "vendor":
-      redirect("/vendor/dashboard");
+      redirect("/dashboard/vendor");
 
     case "admin":
-      redirect("/admin/dashboard");
+      redirect("/dashboard/admin");
 
     case "customer":
     default:
-      redirect("/customer/dashboard");
+      redirect("/dashboard/customer");
   }
 };
 
