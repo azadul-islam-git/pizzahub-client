@@ -25,24 +25,36 @@ const categories = [
   "Beverages & Desserts",
 ];
 
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 MB
+
 export default function AddMenuItemPage() {
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [isUploading, setIsUploading] = useState(false);
 
+  // Clean up image preview URL
   useEffect(() => {
     return () => {
       if (preview) URL.revokeObjectURL(preview);
     };
   }, [preview]);
 
+  // Handle image selection
   const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
     const selectedImage = event.target.files?.[0];
 
     if (!selectedImage) return;
 
+    // Validate image type
     if (!selectedImage.type.startsWith("image/")) {
       toast.error("Please select a valid image file.");
+      event.target.value = "";
+      return;
+    }
+
+    // Validate image size (5 MB maximum)
+    if (selectedImage.size > MAX_IMAGE_SIZE) {
+      toast.error("Image size must be less than 5 MB.");
       event.target.value = "";
       return;
     }
@@ -51,13 +63,22 @@ export default function AddMenuItemPage() {
     setPreview(URL.createObjectURL(selectedImage));
   };
 
+  // Remove selected image
   const removeImage = () => {
     setImage(null);
     setPreview("");
+
+    const imageInput = document.getElementById(
+      "itemImage",
+    ) as HTMLInputElement | null;
+
+    if (imageInput) {
+      imageInput.value = "";
+    }
   };
 
-  // image upload function
-  const handleImageUpload = async (file: File) => {
+  // Upload image to ImgBB
+  const handleImageUpload = async (file: File, token: string) => {
     const formData = new FormData();
     formData.append("image", file);
 
@@ -65,6 +86,9 @@ export default function AddMenuItemPage() {
       `${process.env.NEXT_PUBLIC_API_URL}/api/upload-image`,
       {
         method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
         body: formData,
       },
     );
@@ -78,16 +102,17 @@ export default function AddMenuItemPage() {
     return result.imageUrl as string;
   };
 
+  // Submit menu item
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
 
     if (!image) {
       toast.error("Please select an item image.");
       return;
     }
-
-    // Capture form values before starting asynchronous operations
-    const formData = new FormData(event.currentTarget);
 
     try {
       setIsUploading(true);
@@ -100,7 +125,7 @@ export default function AddMenuItemPage() {
       }
 
       // Upload image to ImgBB
-      const imageUrl = await handleImageUpload(image);
+      const imageUrl = await handleImageUpload(image, tokenData.token);
 
       // Prepare menu item data
       const menuItemData = {
@@ -131,9 +156,11 @@ export default function AddMenuItemPage() {
         throw new Error(result.message || "Failed to create menu item.");
       }
 
-      toast.success("Menu item submitted for approval!");
+      // Reset form after successful submission
+      form.reset();
+      removeImage();
 
-      console.log("Created menu item:", result);
+      toast.success("Menu item submitted for approval!");
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Something went wrong.",
@@ -390,8 +417,8 @@ export default function AddMenuItemPage() {
             )}
 
             <p className="text-xs leading-5 text-[#A18D82]">
-              An item image is required. Your image will be uploaded securely
-              before the menu item is saved.
+              An item image is required. Maximum image size: 5 MB. Your image
+              will be uploaded before the menu item is saved.
             </p>
           </aside>
         </div>
@@ -401,6 +428,7 @@ export default function AddMenuItemPage() {
           <Button
             type="button"
             variant="outline"
+            disabled={isUploading}
             className="h-12 border-[#E5D5C8] px-6 text-[#73584D] hover:bg-orange-50"
             onClick={() => window.history.back()}
           >

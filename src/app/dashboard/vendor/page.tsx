@@ -12,6 +12,14 @@ import {
   TrendingUp,
   XCircle,
 } from "lucide-react";
+import {
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
 import Link from "next/link";
 import { toast } from "sonner";
 
@@ -80,9 +88,7 @@ export default function VendorDashboardPage() {
           );
         }
 
-        const items: MenuItem[] = Array.isArray(menuResult)
-          ? menuResult
-          : menuResult.menuItems || menuResult.items || menuResult.data || [];
+        const items: MenuItem[] = menuResult.menuItems || [];
 
         const orders: VendorOrder[] = ordersResult.orders || [];
 
@@ -170,6 +176,26 @@ export default function VendorDashboardPage() {
       iconColor: "text-red-600",
     },
   ];
+
+  const orderChartData = [
+    {
+      name: "Pending",
+      value: pendingOrders,
+      color: "#F59E0B",
+    },
+    {
+      name: "Accepted",
+      value: acceptedOrders,
+      color: "#3B82F6",
+    },
+    {
+      name: "Rejected",
+      value: rejectedOrders,
+      color: "#EF4444",
+    },
+  ];
+
+  const totalVendorOrders = pendingOrders + acceptedOrders + rejectedOrders;
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
@@ -307,7 +333,7 @@ export default function VendorDashboardPage() {
         </div>
       </section>
 
-      {/* Analytics Placeholder */}
+      {/* Restaurant Analytics */}
       <section className="rounded-2xl border border-[#F0E5DA] bg-white p-6 shadow-sm sm:p-7">
         <div className="flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
@@ -319,23 +345,88 @@ export default function VendorDashboardPage() {
               Restaurant Analytics
             </h2>
             <p className="mt-1 text-sm text-[#927D74]">
-              Visual insights into your restaurant activity.
+              Overview of your customer orders.
             </p>
           </div>
         </div>
 
-        <div className="mt-6 flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-[#EADFD5] bg-[#FFFBF6] px-5 text-center">
-          <TrendingUp size={32} className="text-[#D4B9A6]" />
+        {isStatsLoading ? (
+          <div className="mt-6 flex h-72 items-center justify-center text-sm text-[#927D74]">
+            Loading analytics...
+          </div>
+        ) : totalVendorOrders === 0 ? (
+          <div className="mt-6 flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-[#EADFD5] bg-[#FFFBF6] px-5 text-center">
+            <ShoppingBag size={32} className="text-[#D4B9A6]" />
 
-          <h3 className="mt-3 font-semibold text-[#6B3A30]">
-            Analytics will appear here
-          </h3>
+            <h3 className="mt-3 font-semibold text-[#6B3A30]">
+              No order data yet
+            </h3>
 
-          <p className="mt-1 max-w-sm text-sm leading-6 text-[#A18D82]">
-            Charts and performance insights will be connected when your
-            dashboard data is integrated.
-          </p>
-        </div>
+            <p className="mt-1 max-w-sm text-sm leading-6 text-[#A18D82]">
+              Your order analytics will appear here once customers start placing
+              orders.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-6 grid items-center gap-6 lg:grid-cols-2">
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={orderChartData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={75}
+                    outerRadius={110}
+                    paddingAngle={4}
+                    stroke="none"
+                  >
+                    {orderChartData.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} />
+                    ))}
+                  </Pie>
+
+                  <Tooltip />
+                  <Legend verticalAlign="bottom" height={36} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <p className="text-sm font-medium text-[#927D74]">
+                  Total Orders
+                </p>
+                <h3 className="mt-1 font-heading text-4xl font-bold text-[#351011]">
+                  {totalVendorOrders}
+                </h3>
+              </div>
+
+              {orderChartData.map((item) => (
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between rounded-xl bg-[#FFFBF6] p-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="size-3 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="text-sm font-medium text-[#6B3A30]">
+                      {item.name} Orders
+                    </span>
+                  </div>
+
+                  <span className="font-heading text-xl font-bold text-[#351011]">
+                    {item.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

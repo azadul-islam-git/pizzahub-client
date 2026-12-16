@@ -108,7 +108,7 @@ export default function CustomerMyOrdersPage() {
 
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      const searchValue = search.toLowerCase();
+      const searchValue = search.trim().toLowerCase();
 
       const matchesSearch =
         order.menuItem.name.toLowerCase().includes(searchValue) ||
@@ -151,7 +151,7 @@ export default function CustomerMyOrdersPage() {
   ];
 
   const cancelOrder = async () => {
-    if (!selectedOrder) return;
+    if (!selectedOrder || selectedOrder.status !== "Pending") return;
 
     try {
       setCancellingOrderId(selectedOrder._id);

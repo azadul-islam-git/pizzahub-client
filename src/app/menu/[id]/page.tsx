@@ -146,7 +146,7 @@ const MenuDetailsPage = () => {
       setDeliveryDate("");
       setDeliveryAddress("");
       setMessage("");
-    } catch (error) {
+    } catch {
       toast.error("Something went wrong. Please try again.");
     } finally {
       setSubmitting(false);
@@ -174,7 +174,7 @@ const MenuDetailsPage = () => {
             <AlertCircle size={30} />
           </div>
 
-          <h1 className="mt-5 font-[var(--font-fraunces)] text-2xl font-bold text-[#711D1D]">
+          <h1 className="mt-5 font-(--font-fraunces) text-2xl text-[#711D1D]">
             Oops! Something went wrong
           </h1>
 
@@ -251,7 +251,7 @@ const MenuDetailsPage = () => {
               Freshly prepared for you
             </div>
 
-            <h1 className="font-[var(--font-fraunces)] text-3xl font-bold leading-tight text-[#711D1D] sm:text-4xl lg:text-5xl">
+            <h1 className="font-(--font-fraunces) text-3xl leading-tight text-[#711D1D] sm:text-4xl lg:text-5xl">
               {menuItem.name}
             </h1>
 
@@ -262,7 +262,7 @@ const MenuDetailsPage = () => {
             <div className="my-8 h-px bg-[#F1E3D5]" />
 
             <div>
-              <h2 className="font-[var(--font-fraunces)] text-xl font-bold text-[#711D1D]">
+              <h2 className="font-(--font-fraunces) text-xl text-[#711D1D]">
                 About this pizza
               </h2>
 
@@ -334,7 +334,7 @@ const MenuDetailsPage = () => {
                   ) : (
                     <div className="rounded-2xl border border-[#F1E3D5] bg-[#FFF8F0] p-5 sm:p-7">
                       <div className="mb-6">
-                        <h2 className="font-[var(--font-fraunces)] text-2xl font-bold text-[#711D1D]">
+                        <h2 className="font-(--font-fraunces) text-2xl text-[#711D1D]">
                           Complete Your Order
                         </h2>
                         <p className="mt-2 text-sm leading-6 text-[#806D63]">

@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDownWideNarrow,
   ArrowRight,
   MapPin,
   Pizza,
@@ -107,12 +106,21 @@ const BrowseMenuPage = () => {
   );
 
   // Search, filter and sort menu items
+
   const filteredItems = useMemo(() => {
     let result = [...menuItems];
 
-    if (searchTerm.trim()) {
+    const search = searchTerm.trim().toLowerCase();
+
+    if (search) {
       result = result.filter((item) =>
-        item.name.toLowerCase().includes(searchTerm.toLowerCase().trim()),
+        [
+          item.name,
+          item.description,
+          item.category,
+          item.location,
+          item.vendorEmail,
+        ].some((value) => value.toLowerCase().includes(search)),
       );
     }
 
@@ -162,7 +170,7 @@ const BrowseMenuPage = () => {
               Made fresh. Delivered with love.
             </p>
 
-            <h2 className="font-[var(--font-fraunces)] text-3xl font-bold text-[#3B2020] sm:text-4xl">
+            <h2 className="font-(--font-fraunces) text-3xl text-[#3B2020] sm:text-4xl">
               Explore the Goodness
             </h2>
 
@@ -293,7 +301,7 @@ const BrowseMenuPage = () => {
               <Pizza size={30} />
             </div>
 
-            <h3 className="mt-5 font-[var(--font-fraunces)] text-2xl font-bold text-[#3B2020]">
+            <h3 className="mt-5 font-(--font-fraunces) text-2xl text-[#3B2020]">
               No pizzas found
             </h3>
 
@@ -350,7 +358,7 @@ const BrowseMenuPage = () => {
                 {/* Card Content */}
                 <div className="p-5">
                   <div className="flex min-h-14.5 items-start justify-between gap-2">
-                    <h3 className="font-[var(--font-fraunces)] text-xl font-bold leading-snug text-[#3B2020] transition group-hover:text-[#C94B27]">
+                    <h3 className="font-heading text-xl font-bold leading-snug text-[#3B2020] transition group-hover:text-[#C94B27]">
                       {item.name}
                     </h3>
                   </div>
