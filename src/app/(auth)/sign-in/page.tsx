@@ -41,6 +41,25 @@ const SignInPage = () => {
     }
   };
 
+  // Where the visitor came from (e.g. /menu/<id>). Only same-origin paths are allowed,
+  // so a crafted ?callbackURL=https://evil.com cannot bounce users off-site.
+  const getCallbackUrl = () => {
+    const value = new URLSearchParams(window.location.search).get(
+      "callbackURL",
+    );
+
+    if (
+      value &&
+      value.startsWith("/") &&
+      !value.startsWith("//") &&
+      !value.includes("://")
+    ) {
+      return value;
+    }
+
+    return null;
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isLoading || isGoogleLoading) return;
@@ -82,7 +101,13 @@ const SignInPage = () => {
 
       toast.success("You have signed in successfully!");
 
-      redirectByRole(session.user.role ?? undefined);
+      const callbackUrl = getCallbackUrl();
+
+      if (callbackUrl) {
+        router.replace(callbackUrl);
+      } else {
+        redirectByRole(session.user.role ?? undefined);
+      }
     } catch {
       toast.error("Something went wrong. Please try again.");
     } finally {
@@ -96,7 +121,7 @@ const SignInPage = () => {
 
       const { error } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/auth/redirect",
+        callbackURL: getCallbackUrl() ?? "/auth/redirect",
       });
 
       if (error) {

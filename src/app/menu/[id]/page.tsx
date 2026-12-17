@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
@@ -54,6 +54,7 @@ const getTodayDateString = () => {
 const MenuDetailsPage = () => {
   const params = useParams<{ id: string }>();
   const id = params.id;
+  const router = useRouter();
 
   const { data: session, isPending: sessionLoading } = authClient.useSession();
 
@@ -69,14 +70,17 @@ const MenuDetailsPage = () => {
   useEffect(() => {
     if (sessionLoading) return;
 
+    // Menu details are only for signed-in users. Guests are sent to the sign-in page
+    // and brought straight back to this item after they authenticate.
+    if (!session?.user) {
+      router.replace(`/sign-in?callbackURL=${encodeURIComponent(`/menu/${id}`)}`);
+      return;
+    }
+
     const fetchMenuItem = async () => {
       try {
         setLoading(true);
         setError("");
-
-        if (!session?.user) {
-          throw new Error("Please sign in to view this menu item.");
-        }
 
         const { data: tokenData, error: tokenError } = await authClient.token();
 
@@ -111,7 +115,7 @@ const MenuDetailsPage = () => {
     };
 
     fetchMenuItem();
-  }, [id, session, sessionLoading]);
+  }, [id, session, sessionLoading, router]);
 
   const userRole = session?.user?.role?.toLowerCase();
   const userId = session?.user?.id;
