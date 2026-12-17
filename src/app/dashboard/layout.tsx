@@ -1,15 +1,13 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import DashboardLayoutShell from "@/components/dashboard/dashboard-layout-shell";
 
 type DashboardRole = "vendor" | "customer" | "admin";
 
 const DashboardLayout = async ({ children }: { children: React.ReactNode }) => {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const session = await getSession(await headers());
 
   // Require authentication
   if (!session) {
